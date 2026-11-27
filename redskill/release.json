@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "workflows": [
     "paean-game-create",
+    "paean-pixel-game-create",
     "paean-convert-to-rednote",
     "paean-record-demo",
     "paean-tts",
