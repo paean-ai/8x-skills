@@ -7,6 +7,8 @@ description: Generate speech assets and narration through Paean TTS using the cr
 
 通过 Paean 平台生成旁白，使用自己的 **Paean JWT** 鉴权，无需提供上游 DashScope API key；上游凭据由 Paean 服务端管理。附带的 Node.js CLI 从本机登录态读取 JWT，以 `Authorization: Bearer <Paean JWT>` 请求 `https://api.paean.ai/dashscope/tts`，保存原始 WAV，并可用 FFmpeg 做保持音高的语速调整。无需上游 key 不代表匿名调用、免费或无限额度。
 
+本机有 Git 时，复用作品所在的工作树，独立创作目录在项目根运行 `git init`。每轮创作或修改结束，把本轮变更的源码、素材和配置做成一次本地提交，提交说明写清改动。打包和发布时排除所有层级的 `.git` 目录及同名工作树指针文件。
+
 ## 安全要求：JWT 是账号凭据，不能随作品交付
 
 - **仅在创作机器的本地脚本进程内读取 JWT。** 使用已有登录凭据文件或进程环境变量，不让用户把真实 token 粘贴到对话、提示词、示例代码或命令行参数。不要打印完整环境、请求头、JWT claims 或原始网络异常。

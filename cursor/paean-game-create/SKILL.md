@@ -19,6 +19,10 @@ prototype finished.
 > Local global skills are not automatically available to Cloud Agents; use project skills
 > or the user's chosen Cursor sync setup for remote work.
 
+When Git is available, reuse the worktree containing the game project or run `git init` in its root.
+Make one local commit at the end of each round with changes, including only that round’s source,
+assets and settings. Exclude all `.git` directories and worktree pointer files from releases.
+
 For an explicitly pixel-art game, start with [paean-pixel-game-create](../paean-pixel-game-create/SKILL.md).
 For a full game in any style, use [game production](references/game-production.md) for the brief,
 project layout, playable loop, input and platform requirements. Finish with

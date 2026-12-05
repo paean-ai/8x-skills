@@ -7,6 +7,11 @@ description: Create playable pixel-art games (像素游戏) or refine pixel spri
 
 Use this entry when pixel art is part of the brief. Match the existing renderer and palette when extending a game. For a complete Paean game, use the shared [game production workflow](../paean-game-create/references/game-production.md) from the brief onward and the [validation workflow](../paean-game-create/references/game-validation.md) at delivery. A request for a sprite or effect can go straight to the relevant art step.
 
+Use the same Git workflow for full games and standalone sprites. When Git is available, reuse the
+project’s worktree or run `git init` in the project root. Make one local commit at the end of each
+round with changes, including only that round’s source, assets and settings. Exclude all `.git`
+directories and worktree pointer files from releases.
+
 ## Build one readable encounter
 
 - Pick a gameplay decision and draw one frame at the intended phone size. Include the actor, ground, target or hazard and one feedback cue. Write down the logical resolution, tile or actor size, palette and ground/contact anchor. Compare the same scene once it is moving.

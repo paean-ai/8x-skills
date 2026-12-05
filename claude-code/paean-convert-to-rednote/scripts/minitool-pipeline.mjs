@@ -851,6 +851,7 @@ export async function buildMinitool(opts) {
   (function findLicenses(dir, depth) {
     if (depth > 2 || !fs.existsSync(dir)) return;
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.name === '.git') continue;
       const full = path.join(dir, e.name);
       if (e.isDirectory()) { if (e.name !== 'node_modules') findLicenses(full, depth + 1); continue; }
       if (/^(licen[sc]e|.*-licen[sc]e|licen[sc]e-.*)(\.(txt|md))?$/i.test(e.name)) licFiles.push(full);

@@ -120,6 +120,10 @@ node "$SKILL_DIR/scripts/publish.mjs" --dry-run [--dir dist] [--session-jsonl /p
 node "$SKILL_DIR/scripts/publish.mjs" --dry-run --hosting-only [--dir dist]
 ```
 
+Keep the work's Git history local. The publisher's built-in `.clideignore` defaults exclude
+`.git` directories and worktree pointer files at every depth. Apply the same exclusion to
+any ZIP you build separately and verify its entry list before delivery.
+
 Review `metadata` against the release-copy standard, then `publishDir`, file/byte summary,
 `secretScan`, `runtimeCompatibility`, destination,
 requested/effective handle and `creationSession`. Once validated and authorized by the

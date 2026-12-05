@@ -9,6 +9,11 @@ Turn a finished work into a **RedNote mini-tool**: a `.zip` of plain static file
 RedNote container loads with **no network at all**. Everything the work needs must be inside
 the zip, and it has to survive an **Android 8.1 / Chrome 61** WebView.
 
+When Git is available, reuse the worktree containing the editable port containing
+`rednote.config.json` or run `git init` in its root. Make one local commit at the end of each round
+with changes, including only that round’s source, assets and settings. Exclude all `.git`
+directories and worktree pointer files from releases.
+
 This is a heavier conversion than the playable ad. An ad only has to open, show 30 seconds and
 exit, so it never edits the source. A mini-tool is the whole product, in Chinese, on an eight-year-old
 engine — so it does touch the source. The rule this skill follows: **anything that can be mechanical

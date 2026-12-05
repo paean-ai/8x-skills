@@ -27,6 +27,11 @@ use [paean-publish's Tip and Boost guide](../paean-publish/references/tip-boost.
 That account operation needs no game-code change; this skill's `pay.tip()` guidance is for
 integrating a player-triggered tip sheet inside an app.
 
+When Git is available, reuse the worktree containing the app you are editing or run `git init` in
+its root. Make one local commit at the end of each round with changes, including only that round’s
+integration code and settings. Exclude all `.git` directories and worktree pointer files from
+releases.
+
 ## Choose capabilities from the work's design
 
 Use this single entry for combinations of platform features. Phrases such as `paean iap`,

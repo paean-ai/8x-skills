@@ -62,6 +62,28 @@ test('output is deterministic and uses forward-slash entry names', async () => {
   }
 })
 
+test('playable ad staging and ZIP exclude Git directories and worktree files', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'paean-ad-test-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const source = path.join(root, 'src')
+  mkdirSync(path.join(source, '.git'), { recursive: true })
+  writeFileSync(path.join(source, '.git/HEAD'), 'ref: refs/heads/main\n')
+  mkdirSync(path.join(source, 'model'))
+  writeFileSync(path.join(source, 'model/.git'), 'gitdir: /local/worktrees/model\n')
+  writeFileSync(path.join(source, 'model/scene.js'), 'window.scene = {}')
+  const entry = '<script src="model/scene.js"></script>'
+  writeFileSync(path.join(source, 'index.html'), `<html><head></head><body>${entry}</body></html>`)
+  writeFileSync(path.join(root, 'ad.config.json'), JSON.stringify({
+    source: 'src', bundleName: 'ad.zip', entryScriptTag: entry,
+  }))
+  execFileSync(process.execPath, [path.join(repoRoot, 'codex/paean-convert-to-ad/scripts/build-ad.mjs'), '--keep'], { cwd: root })
+  assert.ok(!existsSync(path.join(root, 'build/.git')))
+  assert.ok(!existsSync(path.join(root, 'build/model/.git')))
+  const names = listZip(await readFile(path.join(root, 'dist/ad.zip')))
+  assert.ok(names.includes('model/scene.js'))
+  assert.ok(names.every(name => !name.split('/').includes('.git')))
+})
+
 test('compressible data is deflated, incompressible data is stored', () => {
   const text = Buffer.from('a'.repeat(4096))
   const random = Buffer.from(Array.from({ length: 64 }, (_, i) => (i * 37 + 11) % 256))

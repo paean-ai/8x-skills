@@ -16,6 +16,11 @@ This skill ships a generic builder (`scripts/build-ad.mjs`) and the ad layer it 
 (`reference/ad-*.js|css`). **It never edits the game's source** — everything happens through
 `index.html` injection plus standalone files.
 
+When Git is available, reuse the worktree containing the ad project containing `ad.config.json` or
+run `git init` in its root. Make one local commit at the end of each round with changes, including
+only that round’s ad configuration, scripts and assets. Exclude all `.git` directories and worktree
+pointer files from releases.
+
 ## Verified facts (Google Ads API, measured — not from docs)
 
 | Question | Answer | How it was established |

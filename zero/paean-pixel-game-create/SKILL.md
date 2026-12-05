@@ -12,6 +12,11 @@ Use this entry when pixel art is part of the brief. Match the existing renderer 
 > `mkdir -p ~/.zero/skills && cp -R <8x-skills>/zero/paean-pixel-game-create ~/.zero/skills/`. Any scripts and
 > reference files live next to this SKILL.md.
 
+Use the same Git workflow for full games and standalone sprites. When Git is available, reuse the
+project’s worktree or run `git init` in the project root. Make one local commit at the end of each
+round with changes, including only that round’s source, assets and settings. Exclude all `.git`
+directories and worktree pointer files from releases.
+
 ## Build one readable encounter
 
 - Pick a gameplay decision and draw one frame at the intended phone size. Include the actor, ground, target or hazard and one feedback cue. Write down the logical resolution, tile or actor size, palette and ground/contact anchor. Compare the same scene once it is moving.

@@ -724,6 +724,10 @@ test('default project snapshot is private, linked after each publish, and opt-ou
   await writeFile(path.join(root, 'dist/transcript.jsonl.gz'), 'private history')
   await mkdir(path.join(root, 'dist/.cursor'))
   await writeFile(path.join(root, 'dist/.cursor/history.json'), '{"private":"history"}')
+  await mkdir(path.join(root, 'dist/.git'))
+  await writeFile(path.join(root, 'dist/.git/HEAD'), 'ref: refs/heads/main\n')
+  await mkdir(path.join(root, 'dist/model'))
+  await writeFile(path.join(root, 'dist/model/.git'), 'gitdir: /local/worktrees/model\n')
   let release = 0, disabled = false
   const api = await mockApi(async (request, res) => {
     res.setHeader('content-type', 'application/json')

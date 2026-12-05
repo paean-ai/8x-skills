@@ -20,6 +20,11 @@ This skill bundles a self-contained Node script — `scripts/remix.mjs`. It need
 (global `fetch`) and nothing else; source archives are unpacked in-process by
 `scripts/zip.mjs`, so it runs the same on macOS, Linux and Windows.
 
+When Git is available, reuse the worktree containing the new remix project or run `git init` in its
+root. Make one local commit at the end of each round with changes, including only that round’s
+source, assets and settings. Exclude all `.git` directories and worktree pointer files from
+releases.
+
 ## Source references
 
 Each source must resolve to a published Square app `hashKey`. Accepted forms: a bare

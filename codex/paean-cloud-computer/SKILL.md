@@ -66,6 +66,10 @@ node <skill-dir>/scripts/cloud-computer.mjs tasks artifacts --id cr-RETURNED_ID
 
 Before submission, write a self-contained brief with objective, inputs the remote Agent can actually access, output paths and verification criteria. Local files are not transferred automatically. Include only necessary data and never embed credentials in the brief. User requests to create locally do not automatically mean paid remote delegation; use the user's intended scope.
 
+For creative tasks, ask the worker to keep Git history on the creative computer. If Git is
+available there, reuse the project's worktree or run `git init` in its creation directory.
+Make one local commit per round with changes and exclude all `.git` entries from delivery bundles.
+
 Generate one stable `request_key` per logical task and retain it with the returned run ID. If submission times out, retry with **the same key and body**. Do not switch from MCP to REST to recover an uncertain submission: their origin namespaces differ. Query tasks first. A new key can create duplicate work and charges.
 
 Poll at reasonable intervals, respecting the client's waiting capabilities. Report actual states (`queued`, `running`, `delivering`, `succeeded`, `failed`, etc.). `delivering` is still saving outputs. Retrieve artifacts only when `artifacts_ready` is true. Results include project files, session logs, archive size and SHA-256. Download links expire after 10 minutes; request a fresh one, never make the bucket public.

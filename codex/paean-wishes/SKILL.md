@@ -60,6 +60,10 @@ This does two things:
 1. Writes `WISH.md` with the wish title, creator, full prompt, tags, and reference image URLs.
 2. Updates `clide.json` with `"wish": { "hashKey": "...", "title": "...", "note": "..." }`.
 
+When Git is available, use the project's worktree or run `git init` in the creation directory.
+Include the brief and manifest in the first round's local commit. Make one commit for each
+subsequent round with changes and exclude all `.git` entries from release bundles.
+
 Once `clide.json.wish` is set, **paean-publish** automatically sends `wishHashKey` and `wishNote`
 when publishing to Apps Square (unless overridden with `--wish` or detached with `--no-wish`).
 

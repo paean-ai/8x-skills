@@ -15,6 +15,8 @@ description: Generate speech assets and narration through Paean TTS using the cr
 > Resolve bundled paths from this skill directory; run commands in the project directory
 > when the workflow requires project files. Skill activation uses Gemini's normal consent UI.
 
+本机有 Git 时，复用作品所在的工作树，独立创作目录在项目根运行 `git init`。每轮创作或修改结束，把本轮变更的源码、素材和配置做成一次本地提交，提交说明写清改动。打包和发布时排除所有层级的 `.git` 目录及同名工作树指针文件。
+
 ## 安全要求：JWT 是账号凭据，不能随作品交付
 
 - **仅在创作机器的本地脚本进程内读取 JWT。** 使用已有登录凭据文件或进程环境变量，不让用户把真实 token 粘贴到对话、提示词、示例代码或命令行参数。不要打印完整环境、请求头、JWT claims 或原始网络异常。

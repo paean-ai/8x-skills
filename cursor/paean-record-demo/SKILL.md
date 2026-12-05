@@ -26,6 +26,11 @@ This skill ships a recorder (`scripts/record-demo.mjs`), an optional ffmpeg stag
 (`scripts/encode.mjs`) and the promo layer it injects (`reference/demo-overlay.*`).
 **It never edits the game's source.**
 
+When Git is available, reuse the worktree containing the demo project or run `git init` in its root.
+Make one local commit at the end of each round with changes, including only that round’s recording
+configuration, scripts and media. Exclude all `.git` directories and worktree pointer files from
+releases.
+
 ## Why 20–30 seconds
 
 Shorter than ~20 s and a stranger sees a mechanic but never a *loop* — no consequence, no second

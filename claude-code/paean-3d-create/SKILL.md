@@ -7,6 +7,11 @@ description: Create or refine code-built 3D objects, scenes and game assets with
 
 Create editable 3D source, check its geometry, and inspect rendered views before delivery. The host agent writes the code and judges the images; 3DCodeVerse supplies deterministic instruments. Prefer Three.js for Paean web assets and scenes unless the requested output needs another route.
 
+When Git is available, reuse the worktree containing the editable asset or scene project
+(`$PROJECT`) or run `git init` in its root. Make one local commit at the end of each round with
+changes, including only that round’s editable model source, assets and settings. Exclude all `.git`
+directories and worktree pointer files from releases.
+
 ## Choose and prepare
 
 1. Resolve the output: one asset, a composed scene, CAD/robotics output, or a shader. Retain the user's reference images, dimensions and intended runtime. For a complete game, use this skill for its 3D assets alongside `paean-game-create`; a rendered model alone is not a playable game.

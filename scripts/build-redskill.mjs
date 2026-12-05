@@ -11,7 +11,7 @@ const FORMAT = '8x-redskill-bundle-v1'
 const FILE_LIMIT = 10_000_000
 const TOTAL_LIMIT = 30_000_000
 const EXTENSIONS = new Set(['.md', '.mjs', '.js', '.css', '.py', '.json'])
-const SKIP = new Set(['.DS_Store', '__pycache__', 'node_modules'])
+const SKIP = new Set(['.git', '.DS_Store', '__pycache__', 'node_modules'])
 const sha256 = (data) => createHash('sha256').update(data).digest('hex')
 const unix = (p) => p.split(path.sep).join('/')
 const within = (root, target) => {

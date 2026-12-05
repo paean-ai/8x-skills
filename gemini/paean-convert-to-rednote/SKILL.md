@@ -17,6 +17,11 @@ the zip, and it has to survive an **Android 8.1 / Chrome 61** WebView.
 > Resolve bundled paths from this skill directory; run commands in the project directory
 > when the workflow requires project files. Skill activation uses Gemini's normal consent UI.
 
+When Git is available, reuse the worktree containing the editable port containing
+`rednote.config.json` or run `git init` in its root. Make one local commit at the end of each round
+with changes, including only that round’s source, assets and settings. Exclude all `.git`
+directories and worktree pointer files from releases.
+
 This is a heavier conversion than the playable ad. An ad only has to open, show 30 seconds and
 exit, so it never edits the source. A mini-tool is the whole product, in Chinese, on an eight-year-old
 engine — so it does touch the source. The rule this skill follows: **anything that can be mechanical

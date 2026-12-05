@@ -13,6 +13,11 @@ Keep the original game implementation and make its environment compatible with W
 > You can also reference `8x-skills/codex/paean-convert-to-weapp/SKILL.md` directly.
 > Keep the bundled scripts and references beside this file; avoid duplicate installations.
 
+When Git is available, reuse the worktree containing the editable port project or run `git init` in
+its root. Keep the generated DevTools package in a separate output directory. Make one local commit
+at the end of each round with changes, including only that round’s source, assets and settings.
+Exclude all `.git` directories and worktree pointer files from releases.
+
 ## Preserve the implementation
 
 The default contract is **移植，不重制**: retain game rules, state machines, physics, renderer/engine version, shaders, original DOM UI code, layout/style inputs, art generators and audio logic. A port must still execute the original game, including its menus and secondary systems.

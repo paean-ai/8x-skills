@@ -102,6 +102,23 @@ Missing records or unavailable APIs are reported as pending, never as completed 
 label is **Creation session linked**. The same data source feeds independent originality-certification
 and traffic-support systems; their final decisions are separate from this API’s linkage status.
 
+## Local Git history for every creation project
+
+When Git is available, run `git rev-parse --show-toplevel` from the creation directory to find
+its worktree. If it is outside a worktree, run `git init` in the project root. This applies to every kind of work,
+including games, individual sprites and 3D assets, remixes, ports, audio and video. Keep the
+repository with the editable sources so rebuilding an output directory preserves the history.
+
+At the end of each creation or revision round that changes the work, run `git commit` once with
+a message describing the change, even when several skills contributed to the same round.
+Include the source, assets and settings needed to reproduce that version. Review the diff and
+commit only this round's changes, leaving unrelated edits, credentials and private session logs
+out. If Git is unavailable, continue creating. These checkpoints require no remote or push.
+
+Exclude every `.git` directory and worktree `.git` file at any depth from published files and
+delivery archives. Apply the exclusion in the packager or deployment ignore rules and check the
+final file list. Keep the local history available for the next round.
+
 ## Requirements
 
 - **Node.js 18+** (for global `fetch`); **20+ for paean-tts**.

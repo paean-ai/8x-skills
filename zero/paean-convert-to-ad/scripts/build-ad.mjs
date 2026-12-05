@@ -44,7 +44,10 @@ const dirSize = (p) => readdirSync(p, { withFileTypes: true })
 if (!existsSync(SRC)) { console.error(`✗ source not found: ${SRC}`); process.exit(1) }
 rmSync(BUILD, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
-cpSync(SRC, BUILD, { recursive: true })
+cpSync(SRC, BUILD, {
+  recursive: true,
+  filter: source => path.basename(source) !== '.git',
+})
 const before = dirSize(BUILD)
 
 // 1) drop host-only / store-only files
