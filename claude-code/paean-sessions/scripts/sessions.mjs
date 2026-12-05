@@ -3,10 +3,13 @@ import { readFileSync, writeFileSync, statSync, openSync, closeSync, unlinkSync 
 import { resolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
-import { gunzipSync } from 'node:zlib';
-import { request as httpsRequest } from 'node:https';
+import { prepare, prepareText } from './preparation.mjs';
+export { prepare, prepareText } from './preparation.mjs';
+import { uploadFileBundle, putDirectR2 } from './bundle-upload.mjs';
+export { putDirectR2 } from './bundle-upload.mjs';
+import { inspectGit, sessionProject, verifyRestoredGit } from './git-history.mjs';
 import { buildBundle } from './bundle.mjs';
-import { buildFileBundle, readFileBundle, readPortableBundle, writeFileBundle, validateFileManifest, writeDownloadedBundle, streamFiles } from './multi-file.mjs';
+import { buildFileBundle, readFileBundle, readPortableBundle, writeFileBundle, validateFileManifest, writeDownloadedBundle, streamFiles, withSessionBundle } from './multi-file.mjs';
 import { inspectPortableBundle } from './offline.mjs';
 import { submissionMain, sessionApiBase, sessionToken, bindSession } from './submission.mjs';
 export { MAX_BYTES, prepareJSONL, readSession, sessionSummary, sessionApiBase, sessionToken, publicEvidence, bindSession, submitSession } from './submission.mjs';
@@ -14,62 +17,6 @@ export { MAX_BYTES, prepareJSONL, readSession, sessionSummary, sessionApiBase, s
 import { creationLimits, multiFileLimits } from './creation-index.mjs';
 const MAX = creationLimits.maxBytes;
 export const digest = data => createHash('sha256').update(data).digest('hex');
-function clean(v, depth = 0) {
-  if (depth > 40) throw Error('JSON nesting exceeds 40 levels');
-  if (typeof v === 'string') {
-    if (/^\s*[\[{]/.test(v)) {
-      let decoded;
-      try { decoded = JSON.parse(v); } catch {}
-      if (decoded && typeof decoded === 'object') return JSON.stringify(clean(decoded, depth + 1));
-    }
-    return v
-    .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g, '[REDACTED PRIVATE KEY]')
-    .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{16})\b/g, '[REDACTED]')
-    .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, 'Bearer [REDACTED]')
-    .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)["']?\s*[=:]\s*["']?)[^\s"',;}]+/gi, '$1[REDACTED]');
-  }
-  if (Array.isArray(v)) return v.map(x => clean(x, depth + 1));
-  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map(k => [k, /^(authorization|cookie|set-cookie|api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret|credentials|private[_-]?key)$/i.test(k) ? '[REDACTED]' : clean(v[k], depth + 1)]));
-  return v;
-}
-
-export function prepareText(input) {
-  if (input.length > 5 * 1024 * 1024) throw Error("Script exceeds 5 MB");
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(input);
-  if (text.includes("\0")) throw Error("Scripts must be UTF-8 text");
-  const bytes = Buffer.from(clean(text));
-  if (bytes.length > 5 * 1024 * 1024) throw Error("Prepared script exceeds 5 MB");
-  return bytes;
-}
-
-export function prepare(input) {
-  if (input.length > MAX) throw Error('Session exceeds 64 MiB');
-  const bytes = input[0] === 0x1f && input[1] === 0x8b ? gunzipSync(input, { maxOutputLength: MAX }) : input;
-  const lines = new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
-  if (!lines.length || lines.length > 1000000) throw Error('Expected 1–1000000 JSON records');
-  const records = lines.map((line, i) => {
-    if (Buffer.byteLength(line) > creationLimits.maxRecordBytes) throw Error(`Record ${i + 1} exceeds 16 MiB`);
-    const value = JSON.parse(line);
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error(`Record ${i + 1} must be an object`);
-    const prepared = JSON.stringify(clean(value));
-    if (Buffer.byteLength(prepared) > creationLimits.maxRecordBytes) throw Error(`Prepared record ${i + 1} exceeds 16 MiB`);
-    return prepared;
-  });
-  const output = Buffer.from(records.join('\n') + '\n');
-  if (output.length > MAX) throw Error('Prepared session exceeds 64 MiB');
-  return output;
-}
-
-/** Explicit HTTPS deadline: native fetch has an additional response-header timeout on slow PUTs. */
-export function putDirectR2(url, {headers,body,signal}, request = httpsRequest) {
-  return new Promise((resolve,reject)=>{
-    const req=request(url,{method:'PUT',headers:{...headers,'Content-Length':body.length},signal},res=>{
-      res.on('error',reject);res.on('end',()=>resolve({status:res.statusCode,ok:res.statusCode>=200&&res.statusCode<300}));res.resume();
-    });
-    req.on('error',reject);req.end(body);
-  });
-}
-
 export async function main(args = process.argv.slice(2), {put = putDirectR2} = {}) {
   const [command, ...values] = args;
   if (['submit', 'evidence'].includes(command) || (['status', 'bind'].includes(command) && values.includes('--asset'))) return submissionMain(args);
@@ -79,13 +26,13 @@ export async function main(args = process.argv.slice(2), {put = putDirectR2} = {
   if (!command || command === 'help' || command === '--help') {
     console.log(`Paean session JSONL (Node 20+)
 prepare --file original.jsonl[.gz] --out prepared.jsonl
-bundle --manifest inputs.json --project project-directory --out new-creation-directory
+bundle --manifest inputs.json --project project-directory --out new-creation-directory [--no-git]
 bundle-jsonl --manifest inputs.json --project project-directory --out legacy-creation.jsonl
 config
-upload --file prepared.jsonl --source stable-session-id --reviewed
+upload --file prepared.jsonl --source stable-session-id --reviewed [--project project-directory | --no-git]
 upload-bundle --dir creation-directory --source stable-session-id --reviewed
 list [--offset 0]
-submit --file prepared.jsonl [--app app-hash] [--source-key stable-id] [--dry-run]
+submit --file prepared.jsonl [--project project-directory | --no-git] [--app app-hash] [--source-key stable-id] [--dry-run]
 evidence --app app-hash
 status --id asset-id (also accepts --asset)
 creation --id asset-id [--section summary|tools|scripts|events|issues] [--offset 0] [--limit 50]
@@ -93,6 +40,7 @@ download --id asset-id --out review.jsonl
 download-bundle --id asset-id --out new-review-directory
 download-file --id asset-id --file-id file-id --out new-file
 verify-bundle --dir local-directory [--layout auto|local|storage] [--digest expected-manifest-sha256]
+restore-git --dir local-directory --out history.bundle
 restore-stream --dir local-directory --stream stream-id --out original.jsonl
 restore-bundle --dir copied-r2-or-local-directory --out new-directory [--layout auto|local|storage] [--digest expected-manifest-sha256]
 inspect-bundle --dir local-directory [--section summary|tools|scripts|events|issues] [--offset 0] [--limit 50] [--layout auto|local|storage] [--digest expected-manifest-sha256]
@@ -110,7 +58,7 @@ Use PAEAN_AUTH_TOKEN or existing local Paean/Zero credentials. Uploads are priva
     return { bytes: data.length, digest: digest(data), warning: 'Review the entire prepared file. Automated redaction can miss sensitive information.' };
   }
   if (command === 'bundle') {
-    const bundle = buildFileBundle(JSON.parse(file('--manifest')), dirname(resolve(required('--manifest'))), required('--project'), prepare, prepareText, required('--out'));
+    const bundle = buildFileBundle(JSON.parse(file('--manifest')), dirname(resolve(required('--manifest'))), required('--project'), prepare, prepareText, required('--out'), values.includes('--no-git') ? null : inspectGit(required('--project')));
     return { format:'creation-bundle-v2', files:bundle.manifest.files.length, bytes:bundle.manifest.files.reduce((n,f)=>n+f.bytes,0), warning:'Review manifest.json and every prepared file before private upload.' };
   }
   if (command === 'bundle-jsonl') {
@@ -118,14 +66,16 @@ Use PAEAN_AUTH_TOKEN or existing local Paean/Zero credentials. Uploads are priva
     writeFileSync(required('--out'), data, { mode: 0o600, flag: 'wx' });
     return { bytes: data.length, digest: digest(data), warning: 'Review all events and script snapshots before private upload. Only explicitly selected files are included; missing source data cannot be reconstructed.' };
   }
-  if(command==='restore-stream') {
+  if(command==='restore-stream' || command==='restore-git') {
     const bundle=readPortableBundle(required('--dir'),{layout:arg('--layout')??'auto',expectedDigest:arg('--digest')});
-    const files=streamFiles(bundle.manifest,required('--stream'));
-    if(!files.length)throw Error('Unknown stream ID');
+    const restoringGit=command==='restore-git';
+    const files=restoringGit ? bundle.manifest.files.filter(f=>f.kind==='git').sort((a,b)=>a.part-b.part) : streamFiles(bundle.manifest,required('--stream'));
+    if(!files.length)throw Error(restoringGit ? 'No Git history in this package' : 'Unknown stream ID');
     const out=required('--out'),fd=openSync(out,'wx',0o600),hash=createHash('sha256');let bytes=0,failed=true;
     try {
       for(const file of files){const data=bundle.blobs.get(file.id);writeFileSync(fd,data);hash.update(data);bytes+=data.length;}
-      failed=false;return {streamId:required('--stream'),parts:files.length,bytes,digest:hash.digest('hex')};
+      const identity=restoringGit ? {head:verifyRestoredGit(out)} : {streamId:required('--stream')};
+      failed=false;return {...identity,parts:files.length,bytes,digest:hash.digest('hex')};
     }finally{closeSync(fd);if(failed)unlinkSync(out);}
   }
   if(['verify-bundle','restore-bundle','inspect-bundle'].includes(command)) {
@@ -149,69 +99,20 @@ Use PAEAN_AUTH_TOKEN or existing local Paean/Zero credentials. Uploads are priva
   if (command === 'upload-bundle') {
     if(!values.includes('--reviewed'))throw Error('Review every prepared file, then supply --reviewed for private upload.');
     const bundle=readFileBundle(required('--dir'),prepare,prepareText);
-    const sourceKey=required('--source');
-    if(sourceKey.length>200||/[\x00-\x1f\x7f]/.test(sourceKey)||!sourceKey.trim())throw Error('Invalid stable source ID');
-    const config=await json('config');
-    if(!config.enabled||!config.creationBundleVersions?.includes(2))throw Error('Server does not support multi-file creation bundles yet');
-    if(config.portableCreationManifest!==true)throw Error('Server does not support portable creation manifests yet');
-    if(!Number.isSafeInteger(config.multiFileLimits?.maxBytes??config.maxBytes)||bundle.manifest.files.reduce((n,f)=>n+f.bytes,0)>(config.multiFileLimits?.maxBytes??config.maxBytes))throw Error('Bundle exceeds server upload limit');
-    if(bundle.manifest.streams.some(s=>bundle.manifest.files.filter(f=>f.kind==='session'&&f.streamId===s.id).length>1)&&config.chunkedCreationStreams!==true)throw Error('Server does not support chunked creation streams yet');
-    if(bundle.manifest.files.some(f=>f.bytes>(config.multiFileLimits?.maxFileBytes??config.maxBytes)))throw Error('File exceeds server limit; rebuild the bundle to create smaller parts');
-    const recordLimit=config.creationLimits?.maxRecordBytes ?? 1024*1024;
-    if(!Number.isSafeInteger(recordLimit)||recordLimit<1)throw Error('Invalid server record limit');
-    for(const f of bundle.manifest.files.filter(f=>f.kind==='session')) {
-      if(bundle.blobs.get(f.id).toString('utf8').split('\n').some(line=>Buffer.byteLength(line)>recordLimit))throw Error('Log record exceeds server limit; update the server before uploading');
-    }
-    const renew=()=>json('bundle-uploads','POST',{sourceKey,manifest:bundle.manifest});
-    let intent=await renew();
-    if(intent.asset.state==='ready')return intent.asset;
-    if(!Array.isArray(intent.files)||intent.files.length!==bundle.manifest.files.length||new Set(intent.files.map(f=>f.id)).size!==intent.files.length)throw Error('Invalid server bundle file list');
-    const selected=intent.files.map(f=>f.id);
-    let next=0,failure,renewal;
-    const fresh=async()=>{
-      if(intent.expiresAt && Date.parse(intent.expiresAt)-Date.now()<60000) {
-        renewal??=renew().then(value=>{intent=value;}).finally(()=>{renewal=undefined;});
-        await renewal;
-      }
-    };
-    const worker=async()=>{
-      while(!failure) {
-        const at=next++;if(at>=selected.length)return;
-        try {
-          await fresh();
-          const f=intent.files.find(f=>f.id===selected[at]);if(!f)throw Error('Missing renewed file');
-          if(f.state==='ready')continue;
-          const bytes=bundle.blobs.get(f.id);if(!bytes)throw Error('Unknown server file ID');
-          const url=new URL(f.uploadUrl);
-          if(url.protocol!=='https:'||!url.hostname.endsWith('.r2.cloudflarestorage.com'))throw Error('Invalid private upload URL');
-          let response;
-          try {response=await put(url,{headers:f.headers,body:bytes,signal:AbortSignal.timeout(600000)});}
-          catch(error){throw Error(`Direct R2 upload interrupted for ${f.id} (${error.name}); retry the identical upload-bundle command to retain verified parts`,{cause:error});}
-          if(!response.ok)throw Error(`File upload failed (${response.status}); retry the identical upload-bundle command`);
-          await fresh(); // A slow PUT may outlive the original completion window.
-          await json(`bundle-uploads/${encodeURIComponent(intent.asset.id)}/files/${encodeURIComponent(f.id)}/complete`,'POST');
-        }catch(error){failure??=error;}
-      }
-    };
-    // Settle active parts before reporting a failure; completed parts remain resumable.
-    await Promise.all(Array.from({length:Math.min(3,selected.length)},()=>worker()));
-    if(failure)throw failure;
-    let previous=-1;
-    for(;;) {
-      if(intent.expiresAt && Date.parse(intent.expiresAt)-Date.now()<60000)intent=await renew();
-      const result=await json(`bundle-uploads/${encodeURIComponent(intent.asset.id)}/complete`,'POST');
-      if(result.state==='ready')return result;
-      const progress=result.finalization?.completedFiles;
-      if(!Number.isSafeInteger(progress)||progress<=previous)throw Error('Finalization did not advance; retry the identical upload-bundle command');
-      previous=progress;
-    }
+    return uploadFileBundle(bundle,{sourceKey:required('--source'),json,put});
   }
   if (command === 'upload') {
     if (!values.includes('--reviewed')) throw Error('Review the prepared file, then supply --reviewed to authorize private upload.');
     const data = file('--file');
     const canonical = prepare(data);
     if (!canonical.equals(data)) throw Error('Run prepare first and review its output; upload accepts prepared files only.');
-    if (JSON.parse(data.toString('utf8').split('\n')[0]).type === 'paean_creation_bundle') {
+    const legacy = JSON.parse(data.toString('utf8').split('\n')[0]).type === 'paean_creation_bundle';
+    const history = values.includes('--no-git') ? null : inspectGit(sessionProject(required('--file'),values.includes('--project') ? required('--project') : undefined));
+    if (history?.status==='included') {
+      if (legacy) throw Error('Use bundle with the original streams for Git attachments, or --no-git for a legacy export');
+      return withSessionBundle(data,history,bundle=>uploadFileBundle(bundle,{sourceKey:required('--source'),json,put}));
+    }
+    if (legacy) {
       const config = await json('config');
       if (!config.enabled || !config.creationBundleVersions?.includes(1)) throw Error('Server does not support creation bundles yet');
       if (!Number.isSafeInteger(config.maxBytes) || data.length > config.maxBytes) throw Error('Creation bundle exceeds server upload limit');

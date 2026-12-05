@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
 import { createZipFromDir } from './zip.mjs'
-import { readSession, sessionSummary, submitSession } from './sessions.mjs'
-import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { readSession, sessionSummary, inspectGit, sessionHistory, submitSession } from './sessions.mjs'
+import { existsSync, openSync, readSync, closeSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
@@ -19,6 +19,8 @@ const SAFETY_PATTERNS = [
   '.clide/',
   '*.jsonl',
   '*.jsonl.gz',
+  'history.bundle',
+  'history.bundle.part-*',
   '.tide/',
   '.deeptide/',
   '.codex/',
@@ -80,7 +82,7 @@ function usage() {
     '                          [--desktop-only | --mobile-compatible]',
     '                          [--title <title>] [--summary <text>] [--category <category>] [--tag <tag>]',
     '                          [--handle <subdomain>]',
-    '                          [--session-jsonl <file.jsonl[.gz]> | --no-session]',
+    '                          [--session-jsonl <file.jsonl[.gz]> | --no-session] [--no-git]',
     '                          [--wish <hashKey|url> [--wish-note <text>] | --no-wish]',
     '                          [--price <credits> | --free] [--standalone allow|demo|shell]',
     '                          [--product <sku>=<title>:<credits>]...',
@@ -137,6 +139,7 @@ function parseArgs(argv) {
     else if (arg === '--allow-secrets') out.allowSecrets = true
     else if (arg === '--allow-static-only') out.allowStaticOnly = true
     else if (arg === '--yes' || arg === '-y') out.yes = true
+    else if (arg === '--no-git') out.noGit = true
     else if (arg === '--no-session') out.noSession = true
     else if (arg === '--session-jsonl') out.sessionJsonl = argv[++i] ?? ''
     else if (arg.startsWith('--session-jsonl=')) out.sessionJsonl = arg.slice('--session-jsonl='.length)
@@ -186,7 +189,7 @@ function parseArgs(argv) {
   if (out.hostingOnly && (out.wish !== undefined || out.wishNote !== undefined || out.noWish)) {
     throw new Error('Wish linkage requires an Apps Square listing and cannot be combined with --hosting-only.')
   }
-  if (out.delete && (out.noSession || out.sessionJsonl !== undefined)) throw new Error('session options are only valid when publishing.')
+  if (out.delete && (out.noGit || out.noSession || out.sessionJsonl !== undefined)) throw new Error('session options are only valid when publishing.')
   if (out.delete && out.dir) throw new Error('--dir is only valid when publishing, not deleting.')
   if (out.delete && out.dryRun) throw new Error('--dry-run is only valid when publishing, not deleting.')
   if (out.delete && out.hostingOnly) throw new Error('--hosting-only is only valid when publishing, not deleting.')
@@ -485,6 +488,16 @@ function relativeUnix(from, to) {
   return path.relative(from, to).split(path.sep).join('/')
 }
 
+function isPrivateGitBundle(file, name, stat) {
+  if (/^history\.bundle(?:\.part-\d+)?$/i.test(name)) return true
+  if (!stat.isFile() || !/\.bundle$/i.test(name)) return false
+  const fd = openSync(file, 'r')
+  try {
+    const header = Buffer.alloc(16)
+    return readSync(fd, header, 0, header.length, 0) === header.length && /^# v[23] git bundle\n/.test(header.toString('latin1'))
+  } finally { closeSync(fd) }
+}
+
 function collectFiles(projectRoot, publishDir, patterns) {
   const files = []
   function walk(dir) {
@@ -495,7 +508,7 @@ function collectFiles(projectRoot, publishDir, patterns) {
       const relProject = relativeUnix(projectRoot, full)
       // Transcripts never belong in a public site or its downloadable ZIP,
       // including with --allow-secrets or a user-supplied .clideignore.
-      if (/\.jsonl(?:\.gz)?$/i.test(relPublish) || relPublish.split('/').some(p => /^\.(?:clide|tide|deeptide|codex|claude|zero|gemini|cursor)$/i.test(p))) continue
+      if (isPrivateGitBundle(full, entry, st) || /\.jsonl(?:\.gz)?$/i.test(relPublish) || relPublish.split('/').some(p => /^\.(?:git|clide|tide|deeptide|codex|claude|zero|gemini|cursor)$/i.test(p))) continue
       if (relPublish.includes('\n')) throw new Error('Cannot publish files with newline in path: ' + relPublish)
       if (isIgnored(relProject, relPublish, patterns)) continue
       if (st.isDirectory()) walk(full)
@@ -1313,7 +1326,8 @@ async function main() {
   const sessionSource = sessionFile !== undefined ? path.resolve(projectRoot, sessionFile)
     : !args.noSession && !args.hostingOnly && existsSync(defaultSession) ? defaultSession : undefined
   const preparedSession = sessionSource ? readSession(sessionSource) : undefined
-  const sessionPlan = preparedSession ? { status: 'prepared', private: true, ...sessionSummary(preparedSession) }
+  const selectedHistory = preparedSession && (args.noGit ? {status:'skipped'} : inspectGit(projectRoot))
+  const sessionPlan = preparedSession ? { status: 'prepared', private: true, gitHistory: sessionHistory(selectedHistory), ...sessionSummary(preparedSession) }
     : args.noSession || args.hostingOnly ? { status: 'skipped', reason: args.noSession ? 'user-opt-out' : 'hosting-only' }
       : { status: 'pending', reason: 'missing-session-jsonl' }
   const serverRuntime = detectServerRuntime(projectRoot)
@@ -1412,7 +1426,7 @@ async function main() {
         desktopOnly: metadata.desktopOnly,
       })
       const creationSession = preparedSession
-        ? await submitSession({ apiBase: API_BASE, token, prepared: preparedSession }) : sessionPlan
+        ? await submitSession({ apiBase: API_BASE, token, selectedHistory, prepared: preparedSession }) : sessionPlan
       saveSessionResult(projectRoot, creationSession)
       console.log(JSON.stringify({
         success: true,
@@ -1480,7 +1494,7 @@ async function main() {
       creationSession: preparedSession ? { status: 'pending', reason: 'session-submission-not-finished' } : sessionPlan,
     })
     const creationSession = preparedSession
-      ? await submitSession({ apiBase: API_BASE, token, prepared: preparedSession, appHash: app.hashKey }) : sessionPlan
+      ? await submitSession({ apiBase: API_BASE, token, selectedHistory, prepared: preparedSession, appHash: app.hashKey }) : sessionPlan
     saveSessionResult(projectRoot, creationSession)
     console.log(JSON.stringify({
       success: true,

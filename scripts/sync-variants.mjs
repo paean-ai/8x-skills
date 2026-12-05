@@ -127,13 +127,16 @@ let changed = 0
 // Publish must also work when installed alone. Bundle the sessions helper from
 // its canonical submission module before generating any client mirrors.
 // The bundle CLI has additional offline-parser dependencies that publish does not need.
-const sessionsSource = path.join(SRC, 'paean-sessions/scripts/submission.mjs')
-if ((!selected || selected === 'paean-publish' || selected === 'paean-sessions') && existsSync(sessionsSource)) {
-  const bundled = path.join(SRC, 'paean-publish/scripts/sessions.mjs')
-  if (!existsSync(bundled) || !readFileSync(bundled).equals(readFileSync(sessionsSource))) {
-    changed++
-    if (check) console.log('would update claude-code/paean-publish/scripts/sessions.mjs')
-    else { mkdirSync(path.dirname(bundled), { recursive: true }); cpSync(sessionsSource, bundled) }
+if (!selected || ['paean-publish','paean-sessions'].includes(selected)) {
+  for (const name of ['submission','git-history','bundle-upload','multi-file','preparation','creation-index']) {
+    const source = path.join(SRC,'paean-sessions/scripts',name+'.mjs')
+    if (!existsSync(source)) continue
+    const bundled = path.join(SRC,'paean-publish/scripts',(name==='submission'?'sessions':name)+'.mjs')
+    if (!existsSync(bundled) || !readFileSync(bundled).equals(readFileSync(source))) {
+      changed++
+      if (check) console.log('would update '+path.relative(root,bundled))
+      else { mkdirSync(path.dirname(bundled),{recursive:true}); cpSync(source,bundled) }
+    }
   }
 }
 for (const skill of readdirSync(SRC).filter((d) => (!selected || d === selected) && statSync(path.join(SRC, d)).isDirectory())) {

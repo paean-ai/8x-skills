@@ -1,5 +1,9 @@
 import { readFileSync, realpathSync, statSync, mkdirSync, writeFileSync, rmSync, lstatSync, openSync, readSync, closeSync } from 'node:fs';
 import { resolve, relative, isAbsolute, sep, dirname, join } from 'node:path';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { addGitFiles, inspectGit, checkGitHeader, gitPartPath } from './git-history.mjs';
+import { prepare as prepareLog, prepareText as prepareScript } from './preparation.mjs';
 import { createHash } from 'node:crypto';
 
 import { creationLimits, multiFileLimits } from './creation-index.mjs';
@@ -17,7 +21,7 @@ function inside(root, file) {
 export function validateFileManifest(m) {
   if(!m || m.format!=='paean-creation' || m.version!==2 || !Array.isArray(m.streams) || !m.streams.length || m.streams.length>100 ||
       !Array.isArray(m.files) || !m.files.length || m.files.length>multiFileLimits.maxFiles || Buffer.byteLength(JSON.stringify(m))>multiFileLimits.maxManifestBytes) throw Error('Invalid multi-file manifest');
-  const parts = new Map();
+  const parts = new Map(), gitParts = [];
   const streams = new Map(), ids = new Set(), paths = new Set(), logs = new Set(), aliases = new Map();
   for(const s of m.streams) {
     if(!s || !id(s.id) || streams.has(s.id) || (s.parentStreamId!==undefined && !id(s.parentStreamId)) ||
@@ -30,7 +34,7 @@ export function validateFileManifest(m) {
   }
   let size=0, scripts=0;
   for(const f of m.files) {
-    if(!f || !id(f.id)||ids.has(f.id)||!safePath(f.path)||paths.has(f.path.toLowerCase())||['manifest.json','indexes'].includes(f.path.split('/')[0].toLowerCase())||!['session','script'].includes(f.kind))throw Error('Invalid or duplicate file ID/path');
+    if(!f || !id(f.id)||ids.has(f.id)||!safePath(f.path)||paths.has(f.path.toLowerCase())||['manifest.json','indexes'].includes(f.path.split('/')[0].toLowerCase())||!['session','script','git'].includes(f.kind))throw Error('Invalid or duplicate file ID/path');
     if(!Number.isSafeInteger(f.bytes)||f.bytes<(f.kind==='session'?1:0)||f.bytes>(f.part===undefined?MAX:multiFileLimits.maxFileBytes)||!Number.isSafeInteger(size+=f.bytes)||size>multiFileLimits.maxBytes||!/^[a-f0-9]{64}$/.test(f.digest))throw Error('Invalid bundle file size or digest');
     for(const path of [f.path,...(f.objectPath!==undefined?[f.objectPath]:[])]) {
       if(!safePath(path)||path.split('/')[0].toLowerCase()==='manifest.json')throw Error('Invalid relative object path');
@@ -45,9 +49,14 @@ export function validateFileManifest(m) {
       const part=f.part??0,list=parts.get(f.streamId)||[];
       if(!Number.isSafeInteger(part)||part<0||part>=multiFileLimits.maxFiles||list.includes(part))throw Error('Invalid or duplicate stream part');
       list.push(part);parts.set(f.streamId,list);logs.add(f.streamId);
+    } else if(f.kind==='git') {
+      if(!Number.isSafeInteger(f.part)||f.part<0||f.part>=multiFileLimits.maxFiles||f.bytes<1||f.streamId!==undefined||f.callId!==undefined)throw Error('Invalid Git bundle part');
+      gitParts.push(f);
     } else if(f.part!==undefined||++scripts>500||f.bytes>5*1024*1024)throw Error('Script exceeds limits');
     ids.add(f.id);paths.add(f.path.toLowerCase());
   }
+  gitParts.sort((a,b)=>a.part-b.part);
+  if(gitParts.some((f,i)=>f.part!==i||f.path!==gitPartPath(i,gitParts.length)))throw Error('Invalid Git bundle sequence');
   for(const list of parts.values())if(list.sort((a,b)=>a-b).some((n,i)=>n!==i))throw Error('Stream parts must be contiguous from zero');
   if(logs.size!==streams.size)throw Error('Missing stream file');
   for(const p of aliases.keys()) for(let at=p.indexOf('/');at>=0;at=p.indexOf('/',at+1)) if(aliases.has(p.slice(0,at)))throw Error('File path conflicts with directory');
@@ -76,7 +85,7 @@ function* linesFromFile(path) {
 
 export const streamFiles=(manifest,streamId)=>manifest.files.filter(f=>f.kind==='session'&&f.streamId===streamId).sort((a,b)=>(a.part??0)-(b.part??0));
 
-export function buildFileBundle(input, manifestDirectory, projectDirectory, prepare, prepareText, directory) {
+export function buildFileBundle(input, manifestDirectory, projectDirectory, prepare, prepareText, directory, history=inspectGit(projectDirectory)) {
   if(!input || !Array.isArray(input.streams)||!input.streams.length||input.streams.length>100||!Array.isArray(input.scripts)||input.scripts.length>500)throw Error('Expected streams and script snapshots');
   const root=realpathSync(projectDirectory),files=[];
   const streams=input.streams.map(s=>({id:s.id,...(s.parentStreamId!==undefined?{parentStreamId:s.parentStreamId}:{}),...(s.parentCallId!==undefined?{parentCallId:s.parentCallId}:{})}));
@@ -107,6 +116,7 @@ export function buildFileBundle(input, manifestDirectory, projectDirectory, prep
       const file=inside(root,s.file);
       add({id:s.scriptId,kind:'script',path:`scripts/${index+1}/${file.path}`,...(s.streamId!==undefined?{streamId:s.streamId}:{}),...(s.callId!==undefined?{callId:s.callId}:{})},prepareText(read(file.actual)));
     });
+    addGitFiles(history,add);
     const manifest=validateFileManifest({format:'paean-creation',version:2,streams,files});
     writeFileSync(join(directory,'manifest.json'),JSON.stringify(manifest,null,2)+'\n',{mode:0o600,flag:'wx'});
     return {manifest};
@@ -154,6 +164,11 @@ export function readPortableBundle(directory, { layout='auto', expectedDigest } 
     }
     const bytes=read(inside(root,selected).actual);
     if(bytes.length!==f.bytes||hash(bytes)!==f.digest)throw Error('Bundle file changed; rebuild and review the bundle');
+    if(f.kind==='git') {
+      if(f.part===0)checkGitHeader(bytes);
+      sources.set(f.id,selected);
+      continue;
+    }
     const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
     if(f.kind==='session') {
       const lines=text.split(/\r?\n/).filter(line=>line.trim());
@@ -173,6 +188,7 @@ export function readFileBundle(directory, prepare, prepareText) {
   const bundle=readPortableBundle(directory,{layout:'local'});
   for(const f of bundle.manifest.files) {
     const bytes=bundle.blobs.get(f.id);
+    if(f.kind==='git')continue;
     if(!(f.kind==='session'?prepare(bytes):prepareText(bytes)).equals(bytes))throw Error('Bundle is not prepared; rebuild and review');
   }
   return bundle;
@@ -189,4 +205,15 @@ export async function writeDownloadedBundle(directory, manifest, raw, download) 
     }
     writeFileSync(join(directory,'manifest.json'),raw,{mode:0o600,flag:'wx'});
   } catch(e){rmSync(directory,{recursive:true,force:true});throw e;}
+}
+
+/** Keep private staging files for exactly the lifetime of the asynchronous upload. */
+export async function withSessionBundle(bytes, history, upload) {
+  const temp=mkdtempSync(join(tmpdir(),'paean-session-'));
+  try {
+    const file=join(temp,'selected.jsonl'), directory=join(temp,'bundle');
+    writeFileSync(file,bytes,{mode:0o600});
+    buildFileBundle({streams:[{id:'main',file}],scripts:[]},temp,temp,prepareLog,prepareScript,directory,history);
+    return await upload(readFileBundle(directory,prepareLog,prepareScript));
+  } finally {rmSync(temp,{recursive:true,force:true});}
 }

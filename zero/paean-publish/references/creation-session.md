@@ -34,9 +34,15 @@ Without any available record the result is `pending: missing-session-jsonl`; fin
 the export when possible, otherwise state the limitation instead of declaring full completion.
 
 After successful Square publishing the script saves its URL/hash, checks `/sessions/config`,
-uploads only the prepared private JSONL, completes it, binds it to the current app release, and
+uploads the prepared JSONL and the committed project Git history as one private v2 asset,
+completes it, binds it to the current app release, and
 checks `/session-evidence/:appHash`. New releases require a new binding, even for an already
-backed-up session. Raw JSONL, compressed JSONL, and client history directories are always
+backed-up session. Review the Git history along with the log before submitting. For a
+standalone work this includes all earlier commits reachable from HEAD. For a work inside
+a larger repo it includes the work directory’s revisions and merged branches. The dry-run
+shows the selected HEAD and scope. Use `--no-git` to submit only the log. A missing repo
+or Git tool uses the single-file JSONL path. A server that lacks native Git attachments
+returns pending for a work with history. Raw Git history, raw JSONL, compressed JSONL, and client history directories are always
 excluded from the public site and ZIP, including when `--allow-secrets` is passed.
 
 The result and `.clide/publish.json` include `creationSession` and the output includes
@@ -47,7 +53,7 @@ automation must check `workflowComplete`, not just the process exit code.
 
 ```bash
 # Retry only the unfinished private submission; do not republish the site.
-node "$SKILL_DIR/scripts/sessions.mjs" submit --file /private/path/session.jsonl --app OWNED_APP_HASH
+node "$SKILL_DIR/scripts/sessions.mjs" submit --file /private/path/session.jsonl --project . --app OWNED_APP_HASH
 # If the asset is already ready, retry only the link.
 node "$SKILL_DIR/scripts/sessions.mjs" bind --asset ASSET_ID --app OWNED_APP_HASH
 ```

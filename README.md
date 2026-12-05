@@ -28,7 +28,8 @@ generated skill ZIP to **Red Skill**, and generated *work* ZIPs to **小工具**
 | **[paean-convert-to-weapp](claude-code/paean-convert-to-weapp/SKILL.md)** | Port to native WeChat Mini Games through compatibility layers while preserving original gameplay, renderer, DOM/CSS UI and assets. Includes middleware evaluation, source-integrity checks, native runtime probes and two real source case studies. Full-game and device compatibility require verification; the helpers are not a universal HTML converter. |
 | **paean-record-demo** | Record a 20–30 s arcade attract demo reel from a finished work: drives the game into a real session through its own seam, draws an optional title card, timed captions and a CTA end card over it, and exports MP4/WebM/GIF plus a poster frame. Playwright required; ffmpeg optional. |
 | **[paean-remix-demo](claude-code/paean-remix-demo/SKILL.md)** | Create a replayable promotional work downstream of a Square game. Direct the real gameplay, camera and captions in code for a mechanic spotlight, a new viewpoint or a specific release. Optionally export the same cut with paean-record-demo. |
-| **paean-sessions** | Privately back up real JSONL creation records and link them to the current owned app release; standalone submission and recovery, without platform sharing or training consent. |
+| **[paean-work-score](claude-code/paean-work-score/SKILL.md)** | Score a specific version from −10.0 to +10.0 across ten evidence-backed dimensions. Use for games, 3D assets, tools and promotional remixes. |
+| **paean-sessions** | Privately back up real JSONL creation records with the project’s committed Git history and link them to the current owned app release; standalone submission and recovery, without platform sharing or training consent. |
 | **paean-remix** | Remix one or more published games into a new one. Clones the primary source (full assets) into the user's workspace, reads secondary sources through the 8x.gg MCP server, and scaffolds a project with a multi-parent remix graph (e.g. *h1 gameplay + h2 art + h3 theme*) so every upstream creator is credited exactly once. |
 
 For a player-directed cut, try `/paean-remix-demo <Square link> 从防守者视角演示这个版本新增的格挡，让观众看到反击是怎么打出来的`.
@@ -71,6 +72,7 @@ casual colors and tactile surfaces unless the theme or explicit art direction ca
 │   ├── paean-publish/
 │   ├── paean-wishes/
 │   ├── paean-sessions/
+│   ├── paean-work-score/
 │   ├── paean-remix/
 │   ├── paean-remix-demo/
 │   ├── paean-record-demo/
@@ -122,7 +124,9 @@ out. If Git is unavailable, continue creating. These checkpoints require no remo
 
 Exclude every `.git` directory and worktree `.git` file at any depth from published files and
 delivery archives. Apply the exclusion in the packager or deployment ignore rules and check the
-final file list. Keep the local history available for the next round.
+final file list. Private JSONL submissions attach the committed project history using a native Git bundle
+when the selected project has commits. The public release excludes the Git directory and history files.
+For version review, try `/paean-work-score 给这个版本按十个维度打分，列出证据和未验证项`.
 
 ## Requirements
 
@@ -332,7 +336,7 @@ Use `paean-sessions` for “提交这个作品的 JSONL 创作记录做原创认
 It can upload a new private record or link an already ready asset without republishing:
 
 ```bash
-node <paean-sessions-dir>/scripts/sessions.mjs submit --file /private/path/creation-session.jsonl --app OWNED_APP_HASH
+node <paean-sessions-dir>/scripts/sessions.mjs submit --file /private/path/creation-session.jsonl --project . --app OWNED_APP_HASH
 node <paean-sessions-dir>/scripts/sessions.mjs bind --asset ASSET_ID --app OWNED_APP_HASH
 ```
 

@@ -15,7 +15,7 @@ export function inspectPortableBundle(bundle, section='summary', offset=0, limit
     }
   }
   const inspection=scan.finish();
-  if(section==='summary')return {...inspection.summary,manifestDigest:bundle.manifestDigest,fileCount:manifest.files.length,integrityVerified:true};
+  if(section==='summary')return {...inspection.summary,gitParts:manifest.files.filter(f=>f.kind==='git').length,manifestDigest:bundle.manifestDigest,fileCount:manifest.files.length,integrityVerified:true};
   const rows=inspection[section],total=section==='events'?inspection.summary.eventCount:rows.length;
   return {section,total,offset,nextOffset:offset+limit<total?offset+limit:null,items:section==='events'?rows:rows.slice(offset,offset+limit)};
 }

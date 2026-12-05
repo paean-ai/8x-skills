@@ -99,7 +99,7 @@ Hosting-only publishing creates no Square listing, so it has no Square category.
 
 Read [the default creation-session workflow](references/creation-session.md). Select this task’s
 real JSONL export, prepare and review a private snapshot, and use `--session-jsonl <path>` or
-`.clide/creation-session.jsonl`. Never fabricate a transcript or collect unrelated chats.
+`.clide/creation-session.jsonl`. Review the work’s committed Git history, including earlier versions. The publisher attaches it privately with the JSONL when available. Use `--no-git` for an explicit log-only submission. Never fabricate a transcript or collect unrelated chats.
 The default is private backup plus current-release linking, not research/training consent.
 Use `paean-sessions` for standalone submission, verification or repair.
 
@@ -286,7 +286,7 @@ letters, digits, and dashes, starting with a letter or digit; some names are res
 ## Flags
 
 `--hosting-only` (alias `--no-square`), `--dry-run`, `--yes`, `--dir <dir>`,
-`--session-jsonl <file.jsonl[.gz]>` / `--no-session`, `--handle <subdomain>`, `--title`, `--summary`, `--category`, `--desktop-only` / `--mobile-compatible`, repeated `--tag`, `--license`,
+`--session-jsonl <file.jsonl[.gz]>` / `--no-session`, `--no-git`, `--handle <subdomain>`, `--title`, `--summary`, `--category`, `--desktop-only` / `--mobile-compatible`, repeated `--tag`, `--license`,
 `--price <credits>` / `--free`, `--standalone allow|demo|shell`, repeated
 `--product sku=Title:credits`, `--allow-secrets`, `--allow-static-only`, and
 `--delete [--handle <handle>]`.

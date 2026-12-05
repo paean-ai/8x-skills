@@ -6,6 +6,15 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { gunzipSync } from 'node:zlib'
+import { inspectGit, sessionProject } from './git-history.mjs'
+import { withSessionBundle } from './multi-file.mjs'
+import { uploadFileBundle } from './bundle-upload.mjs'
+
+export { inspectGit }
+
+export function sessionHistory({status, head, scope}) {
+  return {status, ...(head ? {head,scope} : {})}
+}
 
 export const MAX_BYTES = 20 * 1024 * 1024
 const sha256 = value => createHash('sha256').update(value).digest('hex')
@@ -125,7 +134,7 @@ export async function bindSession(options, assetId, appHash) {
   } catch (error) { return { ...result, status: 'pending', reason: error.code || 'evidence_check_failed' } }
 }
 
-export async function submitSession({ prepared, appHash, sourceKey, ...options }) {
+export async function submitSession({ prepared, appHash, sourceKey, project, selectedHistory, put, ...options }) {
   let assetId
   let stage = 'config'
   try {
@@ -133,6 +142,19 @@ export async function submitSession({ prepared, appHash, sourceKey, ...options }
     if (config.enabled !== true) return { status: 'pending', reason: 'session_uploads_disabled' }
     if (!Number.isSafeInteger(config.maxBytes) || prepared.bytes.length > config.maxBytes) fail('server_session_size_limit')
     stage = 'upload'
+    const history = selectedHistory ?? inspectGit(project)
+    if (history.status === 'included') {
+      if (config.gitBundleAttachments !== true) fail('server_git_bundles_unsupported')
+      const ready = await withSessionBundle(prepared.bytes, history, bundle => uploadFileBundle(bundle, {
+        sourceKey: sourceKey || 'creation:' + prepared.digest, config, put,
+        json: (endpoint, method, body) => api(options, '/sessions/'+endpoint, method === 'POST' ? body ?? {} : undefined),
+      }))
+      assetId = ready.id
+      if (!assetId || ready.state !== 'ready') fail('session_not_ready')
+      stage = 'bind'
+      const result = appHash ? await bindSession(options, assetId, appHash) : {status:'backed-up', assetId, assurance:'none'}
+      return {...result, gitHistory:{status:'included',head:history.head,scope:history.scope}}
+    }
     // Content-derived default makes retries independent of local paths and file names.
     const intent = await api(options, '/sessions/uploads', {
       sourceKey: sourceKey || 'creation:' + prepared.digest, filename: 'creation-session.jsonl',
@@ -165,7 +187,7 @@ export async function submitSession({ prepared, appHash, sourceKey, ...options }
 }
 
 const HELP = `Usage: sessions.mjs prepare --file source.jsonl[.gz] --out prepared.jsonl
-       sessions.mjs submit --file prepared.jsonl [--app <owned-app-hash>] [--source-key <stable-id>] [--dry-run]
+       sessions.mjs submit --file prepared.jsonl [--app <owned-app-hash>] [--source-key <stable-id>] [--project <work-dir> | --no-git] [--dry-run]
        sessions.mjs bind --asset <asset-id> --app <owned-app-hash>
        sessions.mjs status --asset <asset-id>
        sessions.mjs evidence --app <app-hash>
@@ -176,13 +198,13 @@ submit retries reuse the prepared content identity; --dry-run makes no API calls
 export async function submissionMain(argvInput = process.argv.slice(2)) {
   const [command, ...argv] = argvInput
   if (!command || command === '--help' || command === '-h') { console.log(HELP); return }
-  const allowed = { prepare: ['file', 'out'], submit: ['file', 'app', 'source-key', 'dry-run'], bind: ['asset', 'app'], status: ['asset'], evidence: ['app'] }
+  const allowed = { prepare: ['file', 'out'], submit: ['file', 'app', 'source-key', 'project', 'no-git', 'dry-run'], bind: ['asset', 'app'], status: ['asset'], evidence: ['app'] }
   if (!allowed[command]) fail('unknown_session_command')
   const args = {}
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].slice(2)
     if (!argv[i].startsWith('--') || !allowed[command].includes(key) || key in args) fail('invalid_session_option')
-    if (key === 'dry-run') args[key] = true
+    if (key === 'dry-run' || key === 'no-git') args[key] = true
     else { const value = argv[++i]; if (!value || value.startsWith('--')) fail('session_option_needs_value'); args[key] = value }
   }
   const required = { prepare: ['file', 'out'], submit: ['file'], bind: ['asset', 'app'], status: ['asset'], evidence: ['app'] }
@@ -191,14 +213,15 @@ export async function submissionMain(argvInput = process.argv.slice(2)) {
   if (args['source-key'] && args['source-key'].length > 200) fail('source_key_too_long')
   let result
   const prepared = args.file ? readSession(path.resolve(args.file)) : undefined
+  const project = command === 'submit' && !args['no-git'] ? sessionProject(args.file, args.project) : undefined
   if (command === 'prepare') {
     if (!/\.jsonl$/i.test(args.out)) fail('prepared_output_must_end_in_jsonl')
     writeFileSync(args.out, prepared.bytes, { flag: 'wx', mode: 0o600 })
     result = { status: 'prepared', file: path.resolve(args.out), ...sessionSummary(prepared) }
-  } else if (args['dry-run']) result = { status: 'prepared', private: true, appHash: args.app || null, ...sessionSummary(prepared) }
+  } else if (args['dry-run']) result = { status: 'prepared', private: true, gitHistory: args['no-git'] ? {status:'skipped'} : sessionHistory(inspectGit(project)), appHash: args.app || null, ...sessionSummary(prepared) }
   else {
     const options = { apiBase: sessionApiBase(), token: command === 'evidence' ? undefined : sessionToken() }
-    if (command === 'submit') result = await submitSession({ ...options, prepared, appHash: args.app, sourceKey: args['source-key'] })
+    if (command === 'submit') result = await submitSession({ ...options, prepared, project, appHash: args.app, sourceKey: args['source-key'] })
     if (command === 'bind') result = await bindSession(options, args.asset, args.app)
     if (command === 'status') result = await api(options, '/sessions/assets/' + encodeURIComponent(args.asset))
     if (command === 'evidence') result = await publicEvidence(options, args.app)

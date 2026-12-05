@@ -16,6 +16,13 @@ the Paean API and ignores non-Paean LLM gateways in Zero environment variables.
 | Link | `POST /sessions/assets/:id/app-evidence` | `{appHash}` → assurance and `release_id` |
 | Verify | `GET /session-evidence/:appHash` | Public label for the current listed release; no transcript |
 
+When the project has commits, `gitBundleAttachments: true` enables the v2 route.
+Submit a manifest with one or more `kind: "git"` parts to `POST /sessions/bundle-uploads`.
+PUT each part with its signed `application/octet-stream` headers, complete each file at
+`/sessions/bundle-uploads/:id/files/:fileId/complete`, then complete the asset at
+`/sessions/bundle-uploads/:id/complete`. Linking uses the same endpoint as a plain log.
+Each authenticated file download preserves its bytes. A missing Git capability is reported as pending.
+
 Responses wrap results in `{data: ...}`. The helper uses no redirects, sends the JWT only to the
 API, and accepts staging URLs only on HTTPS Cloudflare R2 (same-origin localhost is allowed for
 tests). Signed upload URLs expire after ten minutes. Do not log or persist them in public files.

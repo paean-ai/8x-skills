@@ -722,6 +722,8 @@ test('default project snapshot is private, linked after each publish, and opt-ou
   await writeFile(path.join(root, '.clide/creation-session.jsonl'), '{"event":"actual task","password":"private"}\n')
   await writeFile(path.join(root, 'dist/transcript.JSONL'), '{"private":"history"}')
   await writeFile(path.join(root, 'dist/transcript.jsonl.gz'), 'private history')
+  await writeFile(path.join(root, 'dist/rounds.bundle'), '# v2 git bundle\nprivate data')
+  await writeFile(path.join(root, 'dist/history.bundle.part-0001'), 'private data')
   await mkdir(path.join(root, 'dist/.cursor'))
   await writeFile(path.join(root, 'dist/.cursor/history.json'), '{"private":"history"}')
   await mkdir(path.join(root, 'dist/.git'))

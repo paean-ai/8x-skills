@@ -11,6 +11,7 @@
     "paean-sdk",
     "paean-publish",
     "paean-sessions",
+    "paean-work-score",
     "paean-remix"
   ]
 }
