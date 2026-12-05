@@ -1,6 +1,6 @@
 ---
 name: paean-wishes
-description: Pull, browse, search, post, and fulfill live Paean / 8x.gg community Wishes (许愿单 / wish list). Use when the user asks to pull the online wish list (拉取心愿单 / 查看线上心愿列表 / 找未实现心愿), inspect a wish, prepare a project to fulfill a wish, or post a new wish (10 credits, no Agent started).
+description: Browse, search, post and fulfill live community wishes on Paean and 8x.gg. Use to find unfulfilled wishes, inspect a wish, prepare a local project for fulfillment or post a new wish for 10 credits.
 ---
 
 # Paean Wishes (Cursor) — Pull, Post & Fulfill Community Wishes

@@ -48,9 +48,9 @@ Use the upload page’s current official skills: [minitool-zip-builder 1.9.0-bet
 
 Keep the primary action usable while a startup invitation is visible and after a native panel returns, even if its callback never arrives. Apply the [startup, follow and tipping workflow](reference/optional-entry.md) when designing these entries.
 
-Check creator follow status at startup, on return and on a claim. Grant existing followers their benefit immediately and revoke conditional benefits on confirmed unfollow. See [follow benefits and save migration](reference/xhs-platform-apis.md#关注权益的核对与回收).
+Check creator follow status at startup, on return and on a claim. Grant existing followers their benefit immediately and revoke conditional benefits on confirmed unfollow. See [follow benefits and save migration](reference/xhs-platform-apis.md#verify-and-revoke-follow-benefits).
 
-Opening the leaderboard from any entry point automatically submits an earned score pending sync, then refreshes both the list and the player's rank. Reopening refreshes both even when there is nothing to submit. Test with a single tap on the leaderboard entry. See [leaderboard opening behavior](reference/xhs-platform-apis.md#43-打开排行榜时自动提交与刷新).
+Opening the leaderboard from any entry point automatically submits an earned score pending sync, then refreshes both the list and the player's rank. Reopening refreshes both even when there is nothing to submit. Test with a single tap on the leaderboard entry. See [leaderboard opening behavior](reference/xhs-platform-apis.md#43-submit-and-refresh-when-the-leaderboard-opens).
 
 For lost saves, repeated save failures, storage migrations, or an upstream merge into an existing RedNote port, read [save recovery and merge preservation](reference/save-recovery.md). Preserve the port's native/cloud storage adapter, recovery barriers, retry/verification and entitlement merge semantics; check project instructions before replacing upstream files. Responsive UI never authorizes overwriting unread saves or claiming an unconfirmed write succeeded.
 
@@ -79,9 +79,9 @@ These are the failure modes that actually happened, not a docs summary.
 
 ## The defect the market actually reports
 
-The rejection reads **「小工具功能缺陷，可能是页面按钮无法点击，重点排查页面功能完整性」**.
+The review message reads `小工具功能缺陷，可能是页面按钮无法点击，重点排查页面功能完整性` (“Mini-tool functionality issue: buttons may be unresponsive. Check that the page functions completely”).
 It is a template: it does not tell you which button, which screen, or which device, and it is easy
-to waste a day chasing input handling on the strength of the words "按钮无法点击".
+to waste a day chasing input handling on the strength of the words "buttons cannot be clicked".
 
 An early five-work investigation reproduced boot failures in three works; two remained
 unexplained. That sample did **not** establish that input handling was never at fault. Later
@@ -120,7 +120,7 @@ when one fires inside the first 20 seconds it decides whether the work is really
   `getContext('webgl')`, pixi, three, babylon) and burns the answer into the guard. If the work needs
   WebGL, the device has none, **and** an exception actually fired, that is conclusive — it paints an
   accurate "this device has no usable WebGL" message at once. The build log prints
-  `boot-guard: 已标记本作需要 WebGL` when this is on.
+  `boot-guard: this work requires WebGL` when this is on.
 - Otherwise it waits ~1.8 s and paints unless the work looks alive, where "alive" means the entry
   bundle ran to completion **and** `requestAnimationFrame` is still producing frames. The pipeline
   appends `window.__minitoolAppDone = true` to the end of the bundle, so a top-level throw — the
@@ -143,19 +143,19 @@ work actually needs to know is *"is the phone layout in use"*. Those two agree o
 a wide desktop, and disagree in exactly the setup reviewers use: **a desktop browser narrowed to phone
 size.** There the phone layout applies — the one that assumes a virtual stick and leaves no room for a
 keyboard legend — while the pointer is a mouse, so the stick stays `display: none`. The screen ends up
-with no usable controls at all, and it is reported as "按钮无法点击".
+with no usable controls at all, and it is reported as "buttons cannot be clicked".
 
 The fix is to split one predicate into two:
 
 ```css
-/* 控件按布局显示 —— 不是按指针类型 */
+/* Controls follow the layout — not the pointer type */
 @media (pointer: coarse), (max-width: 820px), (max-height: 620px) { .stick { display: block } }
 ```
 
 ```js
-this.coarse   = matchMedia('(pointer:coarse)').matches;          // 真实指针：准星、hover 提示
+this.coarse   = matchMedia('(pointer:coarse)').matches;          // Real pointer: crosshair, hover hints
 this.touchQuery = matchMedia('(pointer:coarse),(max-width:820px),(max-height:620px)');
-get touchUI() { return this.touchQuery.matches }                 // 布局：摇杆、触摸按钮、操作提示
+get touchUI() { return this.touchQuery.matches }                 // Layout: joystick, touch buttons, control hints
 ```
 
 Keep `touchUI` live (a getter over the `MediaQueryList`, not a boolean captured at construction) so
@@ -172,7 +172,7 @@ Audit menus, level maps, leaderboard/share/cloud modals, and startup save-recove
 - **No artificial global cooldowns:** absorb only the compatibility tail (`mouseup`/`touchend`/`click` within 450 ms on the same button), and never block the next fresh `down` with a 280 ms+ cooldown that swallows rapid consecutive clicks (e.g., switching tabs, chapters, or abilities).
 - **Hit-target stability:** add `button > * { pointer-events: none; }` and avoid `button:active { transform: translateY(...) }` shifting targets between press and release.
 - **Board tap-to-select vs compatibility mouse tail:** on tile/board games that support both drag-to-swap and tap-A-then-tap-B, record a 450 ms `boardTail` after `pointerup`/`touchend` so compatibility `mousedown`/`mouseup` does not fire `handlePick` a second time and immediately deselect the tile.
-- **Full-screen attract tap-to-start & no disabled button traps:** when the attract screen says "轻触开玩 / Tap to play", tapping anywhere on `#app` outside secondary buttons must enter the game. On fresh saves, do not leave 19/20 level-map nodes or chapter `<`/`>` arrows `disabled` (wrap chapter pagination and allow clicking any level node to preview/play).
+- **Full-screen attract tap-to-start & no disabled button traps:** when the attract screen says “Tap to play” (`轻触开玩`), tapping anywhere on `#app` outside secondary buttons must enter the game. On fresh saves, do not leave 19/20 level-map nodes or chapter `<`/`>` arrows `disabled` (wrap chapter pagination and allow clicking any level node to preview/play).
 - **Short-screen (`320×568`) and landscape modal visibility:** keep 100% of modal action buttons above the fold without scrolling (use side-by-side share previews, bounded `max-height` scrollable rank lists, and 2/3-column CSS Grid `.menu-links` instead of `flex-wrap: wrap` + `gap`). When computing board size in JS, read resolved pixels (`parseFloat(getComputedStyle(app).paddingTop)`), never `parseFloat(appStyle.getPropertyValue('--top'))` (which returns `NaN` on `calc(...)`). Configure `orientationStage: 'wrap'` so `#overlay` and `#toast` rotate with `#app`, and use `@media (orientation: landscape)` rather than `@media (min-aspect-ratio: ...)`.
 
 Cancel, scroll and release outside must not submit; the next fresh press must remain usable. Entry and menu delegates must coordinate mouseup/click tails across a screen change. Keep gameplay out of panel scroll gestures, and keep stick and camera contacts distinct even when a desktop preview translates mouse into touch. Test action counts, view direction and scroll position; see [ordinary-menu regression guidance](reference/input-reliability.md).
@@ -191,7 +191,7 @@ system safe area, host strip and game margin, count each once, and map physical 
 when rotating the stage. The [input reliability reference](reference/input-reliability.md) documents
 the current project's adjustable 48px strip / 32px toggle example and physical landscape mapping.
 
-For a wrong-edge or double-inset report, follow the [physical status-bar regression fixture](reference/rednote-release-standard.md#resolve-the-physical-status-bar-edge-on-the-rotated-stage). Verify the computed HUD and menu positions after rotation in the shipped ZIP. For a follow-exclusive reward, show its effect on the start screen and in the in-game system menu, then verify its gameplay effect after the native confirmation. [Follow status and entitlement checks](reference/xhs-platform-apis.md#32-布局规范与审核预览环境兜底防按钮无法点击)
+For a wrong-edge or double-inset report, follow the [physical status-bar regression fixture](reference/rednote-release-standard.md#resolve-the-physical-status-bar-edge-on-the-rotated-stage). Verify the computed HUD and menu positions after rotation in the shipped ZIP. For a follow-exclusive reward, show its effect on the start screen and in the in-game system menu, then verify its gameplay effect after the native confirmation. [Follow status and entitlement checks](reference/xhs-platform-apis.md#32-keep-buttons-usable-in-the-review-preview)
 
 Use the configurable host probe for likely overlaps, then put simulated host masks over the final
 artifact and actually operate the close/pause/orientation controls. Host geometry and device tests
@@ -223,7 +223,7 @@ work that already has a `try/catch` around loading is not automatically safe —
 
 The guard turns a silent dead page into a message a reviewer can act on. It is **not** a substitute
 for fixing the cause — a work that needs WebGL still cannot run without it — but it converts an
-unexplained "功能缺陷" rejection into an honest, visible device-capability notice.
+turn an unexplained "functional defect" rejection into an honest, visible device-capability notice.
 
 **Do not defeat it:** if the work shows its own `[role="alert"]` message the guard stays quiet, so a
 work with a better-targeted message keeps it.
@@ -360,7 +360,7 @@ You do not need to hand-write any of this:
 
 ### What it warns about but cannot fix
 
-Printed as `CSS 基线提醒` at build time. Each is silent on Chrome 61 — no error, just missing layout:
+Printed as `CSS compatibility warnings` at build time. Each is silent on Chrome 61 — no error, just missing layout:
 
 | Pattern | Why it cannot be auto-fixed | Do this |
 |---|---|---|
@@ -446,9 +446,9 @@ Simplified Chinese. Three starting points:
 
 - **Ships `en` + simplified `zh`** — only the default-language work remains.
 - **Ships `zh-Hant`** — convert the table wholesale, then apply mainland vocabulary
-  (设定→设置, 连线→连接, 搜寻→搜索, 讯息→信息, 逾时→超时). **Verify with OpenCC, not by eye** —
+  (`设定 → 设置`, `连线 → 连接`, `搜寻 → 搜索`, `讯息 → 信息`, `逾时 → 超时`). **Verify with OpenCC** —
   one work shipped with 36 traditional characters that a manual pass missed. OpenCC over-converts
-  `乾` (乾坤) and `吒` (哪吒); check those in context.
+  `乾` in `乾坤` and `吒` in `哪吒`. Check these in context.
 - **English only** — build a catalogue keyed on the **English source string**, so a miss falls back
   to readable English rather than a bare key.
 
@@ -464,7 +464,7 @@ all, so route CJK through `fillText` on the output layer.
 
 ## Verify
 
-For every submission, run the applicable [first-action and native-return checks](reference/optional-entry.md#送审前复测) on the exact ZIP. Record the game or tool state changed by the first input and by the next input after cancellation or a missing callback.
+For every submission, run the applicable [first-action and native-return checks](reference/optional-entry.md#retest-before-submitting-for-review) on the exact ZIP. Record the game or tool state changed by the first input and by the next input after cancellation or a missing callback.
 
 ```
 393×852 portrait · 852×393 landscape · 393×852 with html.no-flex-gap forced
@@ -557,7 +557,7 @@ platform promotion, external link, or imperative ("open it in X"). The only doma
 is a non-interactive copyright notice when the original rights statement actually supports it;
 follow [the release presentation standard](reference/rednote-release-standard.md):
 
-> 云端排行依赖 Paean.AI SDK 的排行榜能力，本版本未接入；此处显示本机最佳成绩。
+> Example for a Chinese interface: `云端排行依赖 Paean.AI SDK 的排行榜能力，本版本未接入；此处显示本机最佳成绩。` (“This edition shows your local best score. Online rankings require the Paean.AI SDK.”)
 
 Add one muted, non-interactive attribution line in settings or about. Keep `clide.json`'s `title` as
 the **upstream** name — it is the remix lineage record, not the listing name; the Chinese name lives

@@ -218,7 +218,7 @@ old releases, privacy boundaries and the distinction between linking, rewards an
 ## Meaning of the label
 
 The current API returns `assurance: "linked"` / **Creation session linked**: the owner associated
-a private session with this submitted release. Present it as “已关联创作记录”, not “已认证原创”.
+a private session with this submitted release. Use the label “Creation session linked” (`已关联创作记录`).
 It does not prove sole authorship, copyright ownership or that the session produced the artifact.
 Creation records back up the creative process and supply the shared data source used by the
 platform's independent **originality certification and traffic support** systems. Those systems

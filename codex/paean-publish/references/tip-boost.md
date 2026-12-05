@@ -1,6 +1,6 @@
 # Tip and Boost a published work
 
-Use this guide for a one-off tip (打赏), self-tip (给自己的作品打赏), or Boost (加热)
+Use this guide for a one-off tip, self-tip or Boost
 on an existing Paean Apps Square work. No project upload or game-code change is needed.
 For a player-facing tip button inside a game, use `paean-sdk` and its host-owned `pay.tip()`
 sheet instead of embedding the creator's credentials.
@@ -9,10 +9,10 @@ sheet instead of embedding the creator's credentials.
 
 Users can ask directly, substituting the actual work link and their chosen amount:
 
-- “给这个作品打赏 100 credits：<作品链接>。”
-- “给我刚发布的作品打赏 100 credits，用当前账号。”
-- “给这个作品做一次 500 credits 的极速 Boost：<作品链接>。”
-- “先看看我的作品用 5 USD 做 views 内容加热的报价，不要购买。”
+- “Tip this work 100 credits: <work link>.”
+- “Use my current account to tip the work I just published 100 credits.”
+- “Give this work a 500-credit Express Boost: <work link>.”
+- “Show me a quote for a $5 Content Boost targeting views on my work. Do not purchase it.”
 
 These are natural-language requests, not CLI commands; example amounts are not defaults or
 authorization. If a user only asks how tipping/boosting works, provide instructions or a
@@ -25,10 +25,10 @@ For the quickest manual path:
 
 1. Sign in at `https://www.8x.gg` with the paying account and open the canonical work page,
    `https://www.8x.gg/apps/{squareAppHashKey}`.
-2. For **Tip / 打赏**, open the Tip sheet, choose the currency and amount, review the split
+2. For **Tip**, open the Tip sheet, choose the currency and amount, review the split
    and balance, then submit once. The same steps work for your own creation. If the sheet
    also offers a creator-badge gift, select Tip for support of the work.
-3. For the page's **Boost / 极速加热**, choose a credits budget, review the estimated
+3. For the page's **Boost**, choose a credits budget, review the estimated
    signals and charge, then submit once. This works on your own or another creator's listed
    work. “Boost started” means delivery has started, not that all results have arrived.
 
@@ -47,9 +47,9 @@ payment target; do not create a listing just to make the payment possible.
 
 | Operation | Eligible target | Payment and effect |
 | --- | --- | --- |
-| Tip / 打赏 | Your own or another creator's payable Square work | `credits` or `usd`; support is split between the platform, creator, and eligible remix ancestors |
-| Express Boost / 极速加热 (work-page Boost button) | Your own or another creator's **listed** work | `credits` or `usd` via API; purchases platform-generated engagement signals delivered gradually |
-| Content Boost / 创作者内容加热 | Your own **listed** work | USD budget for feed delivery; choose `views`, `likes`, `collects`, `remix`, or `smart` |
+| Tip | Your own or another creator's payable Square work | `credits` or `usd`; support is split between the platform, creator, and eligible remix ancestors |
+| Express Boost (work-page Boost button) | Your own or another creator's **listed** work | `credits` or `usd` via API; purchases platform-generated engagement signals delivered gradually |
+| Content Boost | Your own **listed** work | USD budget for feed delivery; choose `views`, `likes`, `collects`, `remix`, or `smart` |
 
 Do not interchange the two Boost products. For a credits-budget or work-page Boost request,
 use Express Boost. For an owner asking to buy feed exposure, use content Boost. If “boost”
@@ -190,12 +190,12 @@ include refunds only when verified. Do not expose payer IDs or full account hist
 
 ## Optional discovery hint
 
-After a Square publish or when discussing promotion, a concise Chinese hint is:
+After publishing to Square, or when discussing promotion, adapt this example to the user’s language.
 
-> 你也可以给自己的作品打赏，或使用 Boost 加热。Tip 支持记录和 Boost 有助于作品吸引玩家注意；
-> 内容加热可以增加推荐展示和获取流量的机会。实际效果取决于作品质量、玩家反馈和平台分发。
+> You can tip your own work or use Boost to draw attention to it.
+> Content Boost can increase the chance of appearing in recommendations. Results depend on the work, player response and platform distribution.
 
 Tips are support signals, not a documented fixed ranking multiplier. Keep self-support
 distinct from independent player endorsement, and Express counters distinct from organic
-reach. Do not promise “倍增流量”, guaranteed placement, or treat this optional suggestion
+reach. Do not promise “double the traffic”, guaranteed placement, or treat this optional suggestion
 as permission to spend.

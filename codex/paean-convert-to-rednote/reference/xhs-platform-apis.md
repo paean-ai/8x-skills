@@ -1,23 +1,23 @@
-# 小红书小工具专用平台能力与官方 Skill 更新指南
+# RedNote mini-tool platform APIs and official skill updates
 
-本文档汇总小红书（RedNote）小工具的**官方 Skill 获取与更新方式**，以及小工具专用平台能力——**引导关注创作者（`followAuthor` / `getFollowStatus`）**、**专用排行榜（`submitScore` / `getRankList` / `getMyRank`）**、**专用云存储（`addCloudStorage` / `updateCloudStorage` / `queryCloudStorage` / `removeCloudStorage`）**、**本地持久存储（`setStorage` / `getStorage`）**与**发笔记激励/存相册（`postNote` / `writeTempFile` / `saveImageToPhotosAlbum`）**的完整接入契约、错误码、UI 布局与**审核预览环境功能完整性兜底规范**。
+This document consolidates the **official Skill acquisition and update methods** for RedNote mini-tools, as well as the mini-tool-specific platform capabilities — **creator follow guidance (`followAuthor` / `getFollowStatus`)**, **dedicated leaderboards (`submitScore` / `getRankList` / `getMyRank`)**, **dedicated cloud storage (`addCloudStorage` / `updateCloudStorage` / `queryCloudStorage` / `removeCloudStorage`)**, **local persistent storage (`setStorage` / `getStorage`)**, and **post-note incentive / save-to-album (`postNote` / `writeTempFile` / `saveImageToPhotosAlbum`)** — including their complete integration contracts, error codes, UI layouts, and the **review preview environment feature-completeness fallback specification**.
 
 ---
 
-## 1. 官方 Skill 下载与更新地址
+## 1. Official Skill Download and Update Locations
 
-小红书小工具上传页提供官方构建与审计 Skill 包（`.skill` 文件本质为标准 ZIP 归档）及 `redapp-cli` 管理工具 Skill：
+The RedNote mini-tool upload page provides the official build and audit Skill package (the `.skill` file is essentially a standard ZIP archive) and the `redapp-cli` management tool Skill:
 
-- **当前官方构建规范 Skill 下载地址（`minitool-zip-builder 1.9.0-beta.20261023.1`）**：
+- **Current official build-specification Skill download address (`minitool-zip-builder 1.9.0-beta.20261023.1`)**:
   `https://fe-static.xhscdn.com/minitool/test/20261023/dist/minitool-zip-builder-1.9.0-beta.20261023.1.skill`
-- **当前官方 CLI 管理 Skill 下载地址（`redapp-cli`）**：
+- **Current official CLI management Skill download address (`redapp-cli`)**:
   `https://fe-video-qc.xhscdn.com/fe-platform-file/104101b8326rqruuj5006b6titltg00000000038l066g4`
-- **在线容器规范与公开 API 契约（实时基准）**：
+- **Online container specification and public API contract (live baseline)**:
   `https://miniapp-sandbox.xiaohongshu.com/minitool/doc`
 
-### 如何下载与更新官方 `minitool-zip-builder` 与 `redapp-cli`
+### How to download and update the official `minitool-zip-builder` and `redapp-cli`
 
-当需要检查或升级工作区/全局的官方 `minitool-zip-builder`（或上传页给出了新时间戳/版本号的 `.skill` 链接）时，检查归档路径安全后解压到当前 Agent 的用户级技能目录（如 `~/.gemini/config/skills/`、`~/.claude/skills/` 或 `~/.codex/skills/`），忽略 `__MACOSX`、`.DS_Store`、`._*`、隐藏文件与软链接：
+When you need to check or upgrade the workspace/global official `minitool-zip-builder` (or when the upload page provides a new timestamp/version-numbered `.skill` link), verify the archive path for safety, then extract it into the current Agent's user-level skills directory (such as `~/.gemini/config/skills/`, `~/.claude/skills/`, or `~/.codex/skills/`), ignoring `__MACOSX`, `.DS_Store`, `._*`, hidden files, and symlinks:
 
 ```bash
 SKILL_URL="https://fe-static.xhscdn.com/minitool/test/20261023/dist/minitool-zip-builder-1.9.0-beta.20261023.1.skill"
@@ -27,33 +27,33 @@ unzip -o "$TMP_SKILL" -d ~/.gemini/config/skills/ -x '__MACOSX/*' '*.DS_Store' '
 rm -f "$TMP_SKILL"
 ```
 
-解压后包含：
-- `minitool-zip-builder/SKILL.md`：官方工作流与交付自检要求
-- `minitool-zip-builder/references/js-api.md`：随包冻结 API 基线（用于与在线文档比对新增能力）
-- `minitool-zip-builder/references/mini-tool-manifest.md` & `scripts/write_manifest.mjs`：高消耗能力标记规则，在最终 `dist/` 根目录生成与 `index.html` 同级的唯一一字段 `mini_tool.json`（`{"is_high_consumption_scene": false}` 或 `true`；仅实际使用 Worker / OffscreenCanvas / WebAssembly / Unity·Cocos 引擎时为 `true`）
-- `minitool-zip-builder/scripts/audit_artifact.mjs`（及 `.py`）：官方离线包静态体积与目录审计脚本
+After extraction, it contains:
+- `minitool-zip-builder/SKILL.md`: Official workflow and delivery self-check requirements
+- `minitool-zip-builder/references/js-api.md`: API baseline frozen with the package (used to compare against the online docs for newly added capabilities)
+- `minitool-zip-builder/references/mini-tool-manifest.md` & `scripts/write_manifest.mjs`: High-consumption capability marking rules — generate a single unique field `mini_tool.json` (`{"is_high_consumption_scene": false}` or `true`; use `true` only when actually using Worker / OffscreenCanvas / WebAssembly / Unity·Cocos engines) at the same level as `index.html` in the final `dist/` root directory
+- `minitool-zip-builder/scripts/audit_artifact.mjs` (and `.py`): Official offline package static size and directory audit scripts
 
-> **注意**：
-> 1. 升级官方 Skill 时，务必保留 `paean-convert-to-rednote` 中沉淀的**跨端输入可靠性、虚拟横屏映射、短屏弹窗布局、视频分享跨端编码与预览环境功能兜底**规则，不要用纯静态基线覆盖项目的交互修复。
-> 2. **生产环境 `redapp` CLI（`1.0.4+`）`REDAPP_SOURCE` 服务端白名单注意**：在 `https://edith.xiaohongshu.com` 生产接口中，若传入 `REDAPP_SOURCE="other"` 或 `"gemini_cli"` 会被后端拦截报错 `{"code":"API_REJECTED","message":"未登记的三方来源：..."}`；当目标客户端映射名未在服务端白名单登记时，使用已登记的通用三方 Agent 来源 `REDAPP_SOURCE="thirdAgent"`（会话记录 `.redapp-agent-session.json` 中的标准注册值）。此外，`redapp preview --file preview.json` 仅接受 `appName, iconFileId, version, pkgFileId, md5` 五个字段（不传 `appId` 或 `previewAppId`），而更新已有小工具的 `redapp submit --file submit.json` 传入 `appId` 与新版本字段。
+> **Note**:
+> 1. When upgrading the official Skill, be sure to preserve the **cross-platform input reliability, virtual landscape mapping, short-screen popup layout, video sharing cross-platform encoding, and preview environment feature fallback** rules accumulated in `paean-convert-to-rednote`; do not overwrite the project's interaction fixes with a pure static baseline.
+> 2. **Production environment `redapp` CLI (`1.0.4+`) `REDAPP_SOURCE` server-side whitelist note**: In the `https://edith.xiaohongshu.com` production interface, passing `REDAPP_SOURCE="other"` or `"gemini_cli"` will be intercepted by the backend and return error `{"code":"API_REJECTED","message":"未登记的三方来源：..."}`; when the target client mapping name is not registered in the server-side whitelist, use the registered generic third-party Agent source `REDAPP_SOURCE="thirdAgent"` (the standard registered value in the session record `.redapp-agent-session.json`). In addition, `redapp preview --file preview.json` only accepts the five fields of `appName, iconFileId, version, pkgFileId, md5` (do not pass `appId` or `previewAppId`), while updating an existing mini-tool's `redapp submit --file submit.json` passes `appId` and the new version fields.
 
 ---
 
-## 2. 客户端版本判断与通用调用约定
+## 2. Client Version Detection and General Invocation Conventions
 
-容器自动注入 `window.xhs`，端能力挂载在 `window.xhs.miniTool`（AI 能力挂载在 `window.xhs.AI`）。**不要引入外部 SDK，也不要直接调用底层 bridge。**
+The container automatically injects `window.xhs`; device capabilities are mounted on `window.xhs.miniTool` (AI capabilities are mounted on `window.xhs.AI`). **Do not introduce external SDKs, and do not call the underlying bridge directly.**
 
-### 2.1 客户端版本计算（`buildVersion`）
+### 2.1 Client Version Calculation (`buildVersion`)
 
-`miniToolEnv.buildVersion` 的**末三位为编译序号**，版本比较时必须忽略末三位（除以 `1000` 向下取整）：
-- `9420` → 客户端 `9.42.0`（保存图片到相册 `saveImageToPhotosAlbum`）
-- `9430` → 客户端 `9.43.0`（实况笔记 `postNote({ pageType: "slides_edit" })`）
-- `9460` → 客户端 `9.46.0`（本地缓存 `setStorage` / `getStorage`）
-- `9490` → 客户端 `9.49.0`（文件系统、`getWindowInfo`、`getLocation`、`interactionOpenApi`）
-- `9500` → 客户端 `9.50.0`（振动 `vibrateShort` / `vibrateLong`、陀螺仪 `startGyroscope`）
-- `9510` → 客户端 `9.51.0`（关注作者 `followAuthor` / `getFollowStatus`、专用排行榜、专用云存储）
-- `9530` → 客户端 `9.53.0`（卡片/指定图片分享 `share`、包内 classic Dedicated `Worker`）
-- `9533` → 客户端 `9.53.3`（`assets/` 目录静态资源主包体积优化策略）
+The **last three digits of `miniToolEnv.buildVersion` are the build sequence number**; when comparing versions you must ignore the last three digits (divide by `1000` and round down):
+- `9420` → client `9.42.0` (save image to album `saveImageToPhotosAlbum`)
+- `9430` → client `9.43.0` (live photo note `postNote({ pageType: "slides_edit" })`)
+- `9460` → client `9.46.0` (local cache `setStorage` / `getStorage`)
+- `9490` → client `9.49.0` (file system, `getWindowInfo`, `getLocation`, `interactionOpenApi`)
+- `9500` → client `9.50.0` (vibration `vibrateShort` / `vibrateLong`, gyroscope `startGyroscope`)
+- `9510` → client `9.51.0` (follow author `followAuthor` / `getFollowStatus`, dedicated leaderboard, dedicated cloud storage)
+- `9530` → client `9.53.0` (card/designated image sharing `share`, in-package classic Dedicated `Worker`)
+- `9533` → client `9.53.3` (`assets/` directory static resource main package size optimization strategy)
 
 ```js
 function readBuildVersion(launchOptions) {
@@ -79,20 +79,20 @@ export async function getClientVersion() {
 
 <a id="creator-tips"></a>
 
-### 自愿赞赏
+### Creator tips
 
-按照[小红书赞赏接口 §3.19](https://miniapp-sandbox.xiaohongshu.com/minitool/doc#s3-19)核对作品发布配置和客户端版本（9.53.3+）。从点击事件中单次调用容器的 `window.xhs.miniTool.rewardAuthor()`，由平台确定收礼人和处理交易。在点击时先收起作品自己的引导与菜单，再调起礼物面板。页面恢复操作不依赖交易回调，玩家返回后可从局内入口主动重试。[启动提示与原生面板回归](optional-entry.md)
+Verify the work publishing configuration and client version (9.53.3+) against the [RedNote Tipping API §3.19](https://miniapp-sandbox.xiaohongshu.com/minitool/doc#s3-19). Call the container's `window.xhs.miniTool.rewardAuthor()` exactly once per click event; the platform determines the recipient and handles the transaction. On click, first dismiss the work's own guidance and menus, then invoke the gift panel. Page restoration does not depend on the transaction callback; after returning, the player can actively retry from the in-game entry point. [Launch prompt and native panel regression](optional-entry.md)
 
-赞赏不得关联游戏奖励。点击、等待、取消、失败、超时以及收到 `rewardAuthor:ok` 时，都不得发放道具或货币、回复体力、解锁内容、增加赞赏次数、标记已付款或写入相应的本地及云存档。该接口不返回是否付款。不要将失败归因于作者自赏或预览码。使用交付 ZIP 模拟正常返回、取消、拒绝和无接口场景，验证每次点击只调用一次，前后游戏资产、权益、计数均一致。
+Tipping must not be tied to game rewards. On click, waiting, cancel, failure, timeout, and when `rewardAuthor:ok` is received, you must not grant items or currency, restore stamina, unlock content, increase the tip count, mark as paid, or write the corresponding local and cloud saves. This API does not return whether payment occurred. Do not attribute failures to author self-tipping or preview codes. Use the delivered ZIP to simulate normal return, cancel, rejection, and no-API scenarios, and verify that each click calls the API only once and that game assets, entitlements, and counts are identical before and after.
 
-### 2.2 带短超时的双形态调用封装与 `t = 0ms` 乐观 UI 更新铁律
+### 2.2 Dual-Form Call Wrapper with Short Timeout and the Iron Rule of `t = 0ms` Optimistic UI Updates
 
-在小红书真机审核容器或未开通内测白名单的沙箱中，`window.xhs.miniTool` 对象与各方法均存在，但调用 `followAuthor`、`getRankList`、`getMyRank`、`submitScore`、`writeTempFile`、`postNote`、`queryCloudStorage`、`addCloudStorage` 时可能**挂起（永不触发 `success`/`fail` 回调且 Promise 永不 settle）**。若 `timeoutMs` 设为 `6500–8000ms` 且串行 `await` 2–3 个桥接调用才更新 DOM，真机点击按钮会假死 `6.5s–20s`，直接被判「页面按钮无法点击」！
+On a physical device in the RedNote review container, or in a sandbox without beta access, `window.xhs.miniTool` and its methods can be present even when calls to `followAuthor`, `getRankList`, `getMyRank`, `submitScore`, `writeTempFile`, `postNote`, `queryCloudStorage` or `addCloudStorage` hang. **Neither callback (`success` or `fail`) fires, and the Promise never settles.** With `timeoutMs` set to `6500–8000ms`, using `await` on two or three bridge calls in sequence before updating the DOM can make a button appear unresponsive for `6.5s–20s` and trigger a review finding.
 
-**强制实现规范**：
-1. **`t = 0ms` 同步乐观更新**：点击关注作者、打开排行榜、切换榜单/周期、立即云备份、合并恢复、发布笔记、保存相册或 AI 润色文案时，必须在**点击同步帧（`t = 0ms`）立即提供界面反馈**（显示关注核对进度、切换按钮文案、刷新排行榜或渲染海报），后台异步触发 `callXhs()` 并在成功时静默覆写或追加提示。
-2. 示例的短超时只用于可选 UI 状态查询，不用于存档读写/读回校验。存档使用独立有界 I/O 等待与重试，超时不等于无旧档；即时反馈显示处理中，不提前宣称保存成功。需要用户确认的原生面板应单独传入足够的交互等待时间。主页面在发起调用时恢复操作，超时只结束本次结果监听，不代表宿主请求已取消。
-3. **Playwright 必测 Hanging Bridge Mock**：在自动化验收脚本中注入 `window.xhs.miniTool` 与 `window.xhs.AI` 全部方法返回 `new Promise(() => {})`（永不 resolve）的挂起 Mock，强制断言所有按钮在 `t = 0ms` 完成状态切换且无报错。
+**Mandatory Implementation Specification**:
+1. **`t = 0ms` synchronous optimistic update**: When following an author, opening the leaderboard, switching leaderboard/period, performing an immediate cloud backup, merging/restoring, publishing a note, saving to the album, or using AI copy polishing, you must **provide UI feedback immediately in the synchronous click frame (`t = 0ms`)** (show follow verification progress, switch button text, refresh the leaderboard, or render the poster), trigger `callXhs()` asynchronously in the background, and silently overwrite or append a notice on success.
+2. The short timeout in the example is only for optional UI state queries, not for save read/write or read-back verification. Saves use an independent bounded I/O wait with retries; a timeout does not mean there is no old save. Immediate feedback shows "processing" and does not prematurely declare the save successful. Native panels that require user confirmation should be passed a sufficient interaction wait time separately. The main page resumes operations when initiating the call; a timeout only ends the current result listener and does not mean the host request has been canceled.
+3. **Playwright must-test Hanging Bridge Mock**: In the automated verification script, inject a hanging mock in which all methods of `window.xhs.miniTool` and `window.xhs.AI` return `new Promise(() => {})` (never resolve), and force assertions that every button completes its state switch in `t = 0ms` with no errors.
 
 ```js
 export function hasXhsApi(name) {
@@ -137,133 +137,133 @@ export function callXhs(method, params = {}, timeoutMs = 420) {
 
 ---
 
-## 3. 首页与顶栏引导关注创作者（`followAuthor` / `getFollowStatus`，9.51+）
+## 3. Home page and top bar follow-the-creator guidance (`followAuthor` / `getFollowStatus`, 9.51+)
 
-### 3.1 接口契约
+### 3.1 API contract
 
-- **最低版本**：客户端 `9.51+`（`clientVersion >= 9510`）。
-- **无业务入参**：`followAuthor()` 与 `getFollowStatus()` 均**不接受用户 ID 参数**，关注目标由平台自动绑定当前小工具创作者。
-- **`follow_status` 返回值枚举**：
-  - `1`：已关注（含互相关注）
-  - `2`：当前用户是小工具作者本人
-  - `0`：未关注（含未登录）
-  - `-1`：关注操作失败或查询失败（**注意：接口执行失败与 `getFollowStatus` 查询失败均走 `resolve` 并返回 `follow_status: -1`，不走 `reject`；失败结果不缓存**）
-- **`followAuthor` 异常拒绝码（`reject` / `fail`）**：
-  - `errCode: 20002`：用户关闭确认弹窗（含点击蒙层）或放弃登录
-  - `errCode: 15404`：达到自然日关注引导频控上限（同一账号对同一工具每天最多展示 **10 次**确认框，第 11 次拦截；已关注或作者本人等不弹窗调用不计数）
-  - `errCode: 10003`：上一次关注确认流程尚未结束，重复调用被拒
+- **Minimum version**: client `9.51+` (`clientVersion >= 9510`).
+- **No business input parameters**: Neither `followAuthor()` nor `getFollowStatus()` **accepts a user ID parameter**; the follow target is automatically bound by the platform to the current mini-tool's creator.
+- **`follow_status` return value enumeration**:
+  - `1`: Already followed (including mutual follow)
+  - `2`: The current user is the mini-tool author
+  - `0`: Not followed (including not logged in)
+  - `-1`: Follow operation failed or query failed (**Note: both an interface execution failure and an `getFollowStatus` query failure go through `resolve` and return `follow_status: -1`, not `reject`; failure results are not cached**)
+- **`followAuthor` exception rejection codes (`reject` / `fail`)**:
+  - `errCode: 20002`: The user closed the confirmation dialog (including tapping the mask) or abandoned login
+  - `errCode: 15404`: The natural-day follow guidance frequency cap was reached (the same account can show the confirmation box at most **10 times** per day for the same tool; the 11th is blocked; calls that show no dialog, such as already followed or the author themselves, are not counted)
+  - `errCode: 10003`: The previous follow confirmation flow has not finished yet, so the duplicate call is rejected
 
-### 3.2 布局规范与审核预览环境兜底（防「按钮无法点击」）
+### 3.2 Keep buttons usable in the review preview
 
-1. **双入口或首页显式入口**：
-   - **首页/封面主入口**：在首页操作区提供清晰的「＋ 关注创作者」（可带一次性首局应援福利，如「＋关注创作者 · 领应援步数」）按钮，旁配状态标签或副标题。
-   - 游戏采用关注专属奖励时，在启动页和局内系统菜单或设置中都展示同一件道具或能力、具体效果及领取状态。玩家可跳过启动引导，稍后从设置领取。已有暂停入口时可将入口放在面板内，以保留主画面。
-   - 按作品布局选择局内菜单或已有的顶部操作区承载第二入口，实测与宿主和主操作的触控区互不遮挡。[启动引导与送审用例](optional-entry.md)
-2. **已关注状态收敛**：
-   - 当 `follow_status === 1` 或 `2` 时，紧凑停靠栏中的关注按钮可自动隐藏（`hidden = true`）或显示 `已关注 ✓`，首页按钮切换为已确认状态（如 `已关注创作者 ✓` / `创作者本人 ✓`）。
-   - 监听 `document.addEventListener("visibilitychange", ...)`，从宿主关注弹窗返回前台时自动重新调用 `getFollowStatus()` 刷新状态。
-3. **非真机 / 审核预览环境必做兜底**：
-   - 审核员在 PC 预览器或未注入 9.51+ bridge 的环境中点击「关注创作者」按钮时，**绝不能让按钮毫无反应或直接 `disabled`**！
-   - 点击后立即显示确认进度。平台返回 `1` 或 `2` 时才装配专属配件，重复确认使用同一份能力。取消、未登录、超时或缺少接口时显示可继续游戏或重试的说明。依赖持续关注的能力在重新打开或返回前台时复查，查询明确返回 `0` 时停用。
-   - 验收要测奖励对玩法的实际影响。以 Ironbloom 的光合线圈为例，对照同一机体的行走、天气和时段，确认关注后白天行走每秒多回充 0.25 点电量，站立、夜间与重复领取的增量符合游戏说明。赞赏走独立入口，支付面板返回不触发装配。
+1. **Dual entry points or an explicit entry point on the home page**:
+   - **Home page / cover main entry point**: Provide a clear "+ Follow Creator" button in the home page action area (it may carry a one-time first-round support reward, e.g. "+ Follow Creator · Claim Support Steps"), with a status label or subtitle alongside it.
+   - When the game uses follow-exclusive rewards, display the same item or ability, its specific effect, and its claim status on both the launch page and the in-game system menu or settings. Players can skip the launch guidance and claim it later from settings. If a pause entry point already exists, the entry point may be placed inside the panel to preserve the main screen.
+   - Choose an in-game menu or an existing top action area based on the work's layout to host the second entry point, and verify in testing that its touch area does not overlap with the host's or the main action's touch area. [Launch guidance and review submission test cases](optional-entry.md)
+2. **Collapsed followed state**:
+   - When `follow_status === 1` or `2`, the follow button in the compact dock bar can be automatically hidden (`hidden = true`) or display `已关注 ✓`, and the home button switches to a confirmed state (such as `已关注创作者 ✓` / `创作者本人 ✓`).
+   - Listen for `document.addEventListener("visibilitychange", ...)` and automatically re-invoke `getFollowStatus()` to refresh the state when returning to the foreground from the host's follow dialog.
+3. **Mandatory fallback for non-physical-device / review preview environments**:
+   - When a reviewer clicks the "Follow Creator" button in the PC previewer or in an environment where the 9.51+ bridge is not injected, **the button must never be completely unresponsive or directly `disabled`**!
+   - Show confirmation progress immediately after the click. Only assemble the exclusive accessories when the platform returns `1` or `2`; repeated confirmations use the same capability. When canceled, not logged in, timed out, or the interface is missing, show a message that the player can continue playing or retry. Capabilities that depend on continued following are rechecked on reopen or when returning to the foreground, and are disabled when the query explicitly returns `0`.
+   - Verification must test the actual impact of rewards on gameplay. Take Ironbloom's photosynthesis coil as an example: compare walking, weather, and time-of-day on the same chassis, and confirm that after following, daytime walking recharges 0.25 points of power per second more, and that the increments for standing, nighttime, and repeated claims match the in-game description. Tipping uses a separate entry point; returning from the payment panel does not trigger assembly.
 
 ---
 
-### 关注权益的核对与回收
+### Verify and revoke follow benefits
 
-启动和返回前台时调用 `getFollowStatus()`。玩家点击领取时复查，多个入口共用同一个进行中的查询与确认流程。查询返回 `1`（已关注）或 `2`（作者本人）即激活权益并刷新首页、商店和游戏内效果。只有点击时查到 `0` 才调用 `followAuthor()`，成功后使用同一条发奖路径。
+Invoke `getFollowStatus()` on launch and when returning to the foreground. Recheck when the player clicks to claim; multiple entry points share the same in-progress query and confirmation flow. When the query returns `1` (followed) or `2` (the author themselves), activate the benefits and refresh the home page, shop, and in-game effects. Only invoke `followAuthor()` when the query returns `0` at click time, and use the same reward-granting path after success.
 
-查询明确返回 `0` 时停用持续关注能力、收回可识别的剩余专属资源，并立即保存。记录一次性发放和已消费数量，重新关注可以恢复剩余额度。用最近一次已确认关系合并本机与云档，避免旧存档重新激活权益。旧版只存布尔值时，应根据能证明的记录迁移，避免误扣正常收入。`-1`、缺少接口、超时、错误和关闭确认框均表示此次未取得新关系，保留最近确认结果并允许重试。
+When the query explicitly returns `0`, disable the continued-following capability, reclaim identifiable remaining exclusive resources, and save immediately. Record one-time grants and consumed amounts; re-following can restore the remaining quota. Merge the local and cloud saves using the most recently confirmed relationship to prevent old saves from reactivating benefits. When older versions only stored a boolean, migrate based on records that can prove the state, to avoid wrongly deducting legitimate income. `-1`, a missing interface, a timeout, an error, and closing the confirmation dialog all mean no new relationship was obtained this time; retain the most recent confirmed result and allow retry.
 
-验收覆盖已关注零弹窗、首次领取、快速连点、关闭确认框后保留最近已核对的权益、确认取消关注后停用持续能力、重新关注、旧云档恢复，以及查询挂起时继续游玩。核对确认框调用次数、游戏能力和奖励余额。
+Verification covers: followed with zero dialogs, first claim, rapid repeated clicks, retaining the most recently verified benefits after closing the confirmation dialog, disabling continued capabilities after confirming unfollow, re-following, old cloud save restoration, and continuing to play while a query is pending. Check the number of confirmation dialog invocations, game capabilities, and reward balances.
 
-## 4. 小红书专用排行榜（`submitScore` / `getRankList` / `getMyRank`，9.51+）
+## 4. RedNote-exclusive leaderboard (`submitScore` / `getRankList` / `getMyRank`, 9.51+)
 
-> 依据小工具在线文档 §3.17 与《小工具云存储 & 排行榜 JS API 接入说明》，排行榜能力要求客户端 **9.51+（`9510`）** 且需平台侧为 `appId` 开通内测白名单。
-> **上传授权（`USER_PROFILE`）强制要求**：使用 `submitScore` 的小工具，上传/送审至创服平台时**必须勾选「用户头像昵称授权」**（`redapp submit` 的 `authorizations` 数组中必须包含 `"USER_PROFILE"`），榜单展示的用户昵称依赖该授权；未勾选时排行榜调用会按未授权失败处理（`errCode: 1005`）。
+> According to §3.17 of the mini-tool online documentation and the "Mini-tool Cloud Storage & Leaderboard JS API Integration Guide", the leaderboard capability requires the client to be **9.51+ (`9510`)**, and the platform side must enable the beta whitelist for `appId`.
+> **Mandatory upload authorization (`USER_PROFILE`)**: Mini-tools using `submitScore` **must check "User avatar and nickname authorization (`用户头像昵称授权`)"** when uploading/submitting for review to the creator service platform (the `authorizations` array of `redapp submit` must include `"USER_PROFILE"`); the user nicknames displayed on the leaderboard depend on this authorization. If it is not checked, leaderboard calls are treated as unauthorized failures (`errCode: 1005`).
 
-### 4.1 接口与参数速查
+### 4.1 API and parameter quick reference
 
-| API | 关键入参 | 成功返回（`resolve`） | 说明 |
+| API | Key input parameters | Success return (`resolve`) | Description |
 |---|---|---|---|
-| `submitScore` | `{ board?: 1..5, score: number }` | `{ score, errMsg: "submitScore:ok" }` | `board` 默认 `1`；`score` 原值传入（不缩放、不取整），**须为有限数值且在 `-1,000,000 ~ 1,000,000` 区间内**（超出返回 `errCode: 1004`；数值量级大的挂机/养成/经营类游戏须先换算单位如以「万」计再提交）。一次提交在服务端事务内拆总/月/周/日四榜，只保留各周期最好成绩；返回总榜历史最高分 |
-| `getRankList` | `{ board?: 1..5, period?: "all" \| "month" \| "week" \| "day" }` | `{ data: [{ rank, score, nickname }], errMsg: "getRankList:ok" }` | 返回前 100 名数组（`limit` 不开放，固定返回 100 条），按分数降序；同分先写入者靠前，名次唯一不并列。`nickname` 在用户资料暂缺时可能为 `null`，渲染时自行兜底（如 `"小红薯"`）；**仅可使用平台返回的昵称，不得自行采集或存储用户小红书资料** |
-| `getMyRank` | `{ board?: 1..5, period?: "all" \| "month" \| "week" \| "day" }` | `{ status, rank, score, errMsg: "getMyRank:ok" }` | **必须先判 `status`（SDK 原样透传后端四态值，均为查询成功的业务状态，不是错误）再消费 `rank`/`score`**：<br>• `"EXACT"`：前 500 名内精确名次（`rank` 为 `1–500`，`score` 为本人最好成绩）<br>• `"OVER_LIMIT"`：有成绩但在 500 名外（`rank` 与 `score` 均为 `null`，建议展示 `"500+"`）<br>• `"NO_SCORE"`：已参与但本期无成绩（`rank` 与 `score` 均为 `null`）<br>• `"NOT_PARTICIPATING"`：未参与（`rank` 与 `score` 均为 `null`） |
+| `submitScore` | `{ board?: 1..5, score: number }` | `{ score, errMsg: "submitScore:ok" }` | `board` defaults to `1`; `score` is passed through as-is (no scaling, no rounding), and **must be a finite number within the `-1,000,000 ~ 1,000,000` range** (out of range returns `errCode: 1004`; idle/raising/management games with large numeric magnitudes must first convert units, e.g. submit in units of "ten thousand"). One submission is split by the server within a transaction into overall/monthly/weekly/daily leaderboards, keeping only the best score for each period; returns the all-time high score on the overall leaderboard |
+| `getRankList` | `{ board?: 1..5, period?: "all" \| "month" \| "week" \| "day" }` | `{ data: [{ rank, score, nickname }], errMsg: "getRankList:ok" }` | Returns the top 100 scores in descending order. `limit` is unavailable. Earlier submissions win ties and each result has a unique rank. If the user profile is unavailable, `nickname` may be `null`. Provide a display fallback such as `"小红薯"`. Use only nicknames returned by the platform. Do not collect or store RedNote profile information. |
+| `getMyRank` | `{ board?: 1..5, period?: "all" \| "month" \| "week" \| "day" }` | `{ status, rank, score, errMsg: "getMyRank:ok" }` | **You must first check `status` (the SDK passes through the backend's four-state value as-is; all of them are business states of a successful query, not errors) and only then consume `rank`/`score`**:<br>• `"EXACT"`: exact rank within the top 500 (`rank` is `1–500`, `score` is the user's best result)<br>• `"OVER_LIMIT"`: has a result but is outside the top 500 (`rank` and `score` are both `null`; it is recommended to display `"500+"`)<br>• `"NO_SCORE"`: has participated but has no result in this round (`rank` and `score` are both `null`)<br>• `"NOT_PARTICIPATING"`: has not participated (`rank` and `score` are both `null`) |
 
-- **周期重置与限频规则**：`day`（每日 0 点）、`week`（每周一 0 点）、`month`（每月 1 日 0 点）均按**北京时间**重置，新一期不沿用上期成绩，不提供历史榜单查询。默认每个小工具每个接口限频 **150 QPS**（超限返回 `errCode: 2009`）；勿在游戏循环或高频定时器中调用，允许先显示上次结果，再按 §4.3 刷新。
+- **Period reset and rate-limiting rules**: `day` (daily at 00:00), `week` (every Monday at 00:00), and `month` (on the 1st of each month at 00:00) all reset according to **Beijing time**. A new period does not carry over results from the previous period, and no historical leaderboard queries are provided. By default, each mini-tool is rate-limited to **150 QPS** per API (exceeding the limit returns `errCode: 2009`); do not call from the game loop or high-frequency timers — you may display the last result first, then refresh per §4.3.
 
-### 4.2 错误码与未知状态对账（禁止盲目重发）
+### 4.2 Reconciling Error Codes and Unknown States (Blind Retries Are Prohibited)
 
-| `errCode` | 含义 | 规范处理动作 |
+| `errCode` | Meaning | Specified Handling Action |
 |---|---|---|
-| `1001` / `10001` | 参数不合法（后端 / 本地） | 修正 `board`（`1..5`）或 `period` 参数，重试无意义 |
-| `1004` | 分数超出 `±1,000,000` 或非有限值 | 检查 `Number.isFinite(score)` 并换算单位到 `[-1000000, 1000000]` 区间内 |
-| `1005` / `10003` | 排行榜未授权（含未勾选 `USER_PROFILE`） / 容器白名单拒绝 | 标记 `rankDenied = true`，平滑切换到本地排行榜兜底 |
-| `2002` | 榜单缓存未就绪 | **绝不能当成空榜或榜外渲染**（`data: []` 才是真实空榜）；显示加载态并做有限次退避重试（`500ms → 1000ms → 2000ms → 4000ms`） |
-| `2004` | 写入结果未知（含超时） | **严禁就地自动重发**；将本地状态标记为 `"unknown"`，下次进入排行榜时调用 `getMyRank` 对账（若 `myRank.score >= pendingScore` 则转为 `"submitted"`） |
-| `2008` / `2999` | 授权服务不可用 / 内部错误 | 延迟 `1000ms` 重试一次并控制频率，仍失败则降级本地榜 |
-| `2009` | 接口调用过于频繁（超 150 QPS 限频） | 降低调用频率，使用本地缓存（`30s ~ 60s`），勿密集轮询 |
+| `1001` / `10001` | Invalid parameter (backend / local) | Fix the `board` (`1..5`) or `period` parameter; retrying is pointless |
+| `1004` | Score exceeds `±1,000,000` or is a non-finite value | Check `Number.isFinite(score)` and convert the unit so it falls within the `[-1000000, 1000000]` range |
+| `1005` / `10003` | Leaderboard authorization missing (including an unchecked `USER_PROFILE`) / container allowlist denied access | Set `rankDenied = true` and switch to the local leaderboard. |
+| `2002` | The leaderboard cache is not ready | Show a loading state and retry a limited number of times with backoff (`500ms → 1000ms → 2000ms → 4000ms`). Only `data: []` means an empty leaderboard. Do not mark the player unranked while the cache is pending. |
+| `2004` | Write result unknown (including timeout) | **Automatic in-place retry is strictly forbidden**; mark the local state as `"unknown"`, and call `getMyRank` to reconcile the next time the leaderboard is entered (if `myRank.score >= pendingScore`, transition to `"submitted"`) |
+| `2008` / `2999` | Authorization service unavailable / Internal error | Delay `1000ms` and retry once with rate limiting; if it still fails, degrade to the local leaderboard |
+| `2009` | API calls are too frequent (exceeds the 150 QPS rate limit) | Reduce the call frequency and use a local cache (`30s ~ 60s`); do not poll densely |
 
-### 4.3 打开排行榜时自动提交与刷新
+### 4.3 Submit and refresh when the leaderboard opens
 
-首页、暂停菜单和结算页等入口共用同一段打开逻辑。玩家只需点一次「排行榜」，面板立即显示本机成绩或上次榜单，并标明正在刷新。
+The home page, pause menu, and results page share the same open logic. The player only needs to tap "Leaderboard" once; the panel immediately displays the local device's score or the last leaderboard and indicates that a refresh is in progress.
 
-1. 有待同步的真实成绩时，自动调用 `submitScore({ board, score })`。同一条成绩正在提交时复用该请求，已确认的成绩跳过写入。按实际游玩记录判断是否有成绩，保留合法的零分。周期切换时不要把往期最高分重新计入本期。
-2. 等本次提交返回或超时后，自动调用 `getRankList({ board, period })` 和 `getMyRank({ board, period })`，分别更新榜单与个人名次。每次重新打开、切换榜单或周期都刷新当前视图，即使没有新成绩或写入失败也继续查询可用的读接口。忽略已经关闭的面板或上一个页签的迟到回包。
-3. 离线或平台不可用时显示标明来源的本机纪录、上次榜单或空状态。保留待同步成绩，写入结果未知时按 §4.2 对账。手动重试可用于故障恢复，正常流程无需再点「上报」或「刷新」。
+1. When there are real results pending synchronization, `submitScore({ board, score })` is called automatically. If the same result is already being submitted, that request is reused; confirmed results skip the write. Determine whether results exist based on actual gameplay records, and preserve legitimate zero scores. When the period switches, do not re-count the previous period's highest score into the current period.
+2. After the current submission returns or times out, `getRankList({ board, period })` and `getMyRank({ board, period })` are called automatically to update the leaderboard and the personal rank respectively. Every time the leaderboard is reopened, the list is switched, or the period changes, the current view is refreshed; even if there are no new results or the write failed, the available read APIs are still queried. Ignore late responses from panels that have already been closed or from a previous tab.
+3. When offline or the platform is unavailable, display the local device record, the last leaderboard, or an empty state, clearly indicating the source. Retain results pending synchronization, and reconcile per §4.2 when the write result is unknown. Manual retry can be used for fault recovery; the normal flow does not require tapping "Submit" or "Refresh" again.
 
-**验收**：用有待同步成绩的存档，只点一次「排行榜」，检查接口调用顺序和画面上的分数、本人名次。关闭后让模拟服务端改变排名，再打开应显示新名次，且同一条成绩只写一次。新档没有成绩时也应能查看榜单，打开页面本身不会产生分数。
+**Verification**: Using a save with results pending synchronization, tap "Leaderboard" only once, and check the API call sequence and the score and personal rank shown on screen. After closing, have the mock server change the rankings; reopening should display the new rank, and the same result should be written only once. When a new save has no results, the leaderboard should still be viewable, and opening the page itself must not generate any score.
 
-**触屏回归**：让查榜延迟返回。手指按住「返回」或「关闭」期间，将加载状态替换为 100 条记录，再松手。竖屏、软件横屏和原生横屏均应一次退出。用稳定高度的排行面板承载可滚动列表，回包只更新内容区，避免居中弹窗长高时移走按住的按钮。另测结算上报尚未返回时打开排行榜，有更新成绩时应先完成该次同步再查榜。
+**Touch regression**: make the leaderboard query return slowly. While the finger is holding down "Back" or "Close", replace the loading state with 100 records, then release. Portrait, software landscape, and native landscape should all exit in a single tap. Host the scrollable list in a ranking panel with a stable height; the response should only update the content area, so that a centered dialog growing taller doesn't move the button being held. Also test opening the leaderboard while the settlement report hasn't returned yet — if there are updated scores, that sync must complete before querying the leaderboard.
 
 ---
 
-## 5. 小红书专用云存储与本地存储（9.46+ / 9.51+）
+## 5. RedNote-Dedicated Cloud Storage and Local Storage (9.46+ / 9.51+)
 
-### 5.1 原生设备存档、一次性迁移与恢复（9.46+ / `9460`）
+### 5.1 Native Device Save Files, One-Time Migration, and Recovery (9.46+ / `9460`)
 
-读取 [save-recovery.md](save-recovery.md) 后实现或合并上游。2026-11-18 契约：单 key 最大 1 MB、总计 10 MB，`data` 为 JSON 字符串，读写加密选项一致；`getStorageInfo()` 的 `usedBytes` / `limitBytes` 用于容量预检。
+Read [save-recovery.md](save-recovery.md) and then implement or merge upstream. 2026-11-18 contract: single key max 1 MB, 10 MB total; `data` is a JSON string, and the read/write encryption options must match; the `usedBytes` / `limitBytes` of `getStorageInfo()` are used for capacity pre-checks.
 
-- 使用已验证版本和方法的原生 Storage。禁止以浏览器存储替代容器接口；旧浏览器档只在一次性迁移时读取，getter 和 JSON 解析均保护。未知版本、缺 SDK 或低版本显示真实能力状态，不伪称内存已持久化。
-- 首次读取核对当前 key、已知旧 key 及缓存云档；区分有效档、确认空与读取错误。首页可先操作，后台读取继续，未完成读取前不能写默认档覆盖旧进度；迟到恢复在安全时机应用。
-- 写入合并最新脏数据，但不让挂起请求堵死队列；超时后读回对账，失败有界退避重试，使用不可变快照避免迟到旧请求覆盖新档。新快照校验成功后才确认迁移及清理旧快照，至少保留一份完整备份。
-- 超单键上限用分段 + 最后提交主记录；总容量不足不能用清空全部存档解决。离页前尽量 flush，`pagehide` 单次异步请求不是落盘保证。
+- Use the native Storage from a verified version and method. Do not substitute browser storage for the container interface; legacy browser archives are read only during one-time migration, with both the getter and JSON parsing guarded. For unknown versions, missing SDK, or low versions, display the real capability status — do not falsely claim that memory has been persisted.
+- On the first read, check the current key, known legacy keys, and cached cloud archives; distinguish valid archives, confirmed empty, and read errors. The home page can be made operable first while background reads continue; before the read completes, you must not write a default archive that overwrites old progress. Late-arriving recovery is applied at a safe moment.
+- Writes merge the latest dirty data, but must not let a pending request block the queue; after a timeout, read back to reconcile, retry failures with bounded backoff, and use immutable snapshots to prevent a late old request from overwriting the new archive. Only after the new snapshot passes validation should you confirm the migration and clean up old snapshots; keep at least one complete backup.
+- When a single key exceeds the limit, use segmentation plus a final committed master record; insufficient total capacity must not be resolved by clearing all save files. Flush before leaving the page whenever possible — a single `pagehide` async request is not a guarantee that data has been persisted to disk.
 
-### 5.2 专用云存储 `Cloud Storage` API（9.51+ / `9510` + 白名单）
+### 5.2 Dedicated Cloud Storage `Cloud Storage` API (9.51+ / `9510` + allowlist)
 
-云存储按「**用户 × 小工具**」隔离在平台侧，同一小红书账号换设备打开工具即可恢复存档，创作者不可见用户存储内容。云存储仍为内测能力，不能作为唯一存档后端。
+Cloud storage is isolated on the platform side by "**user × mini-tool**"; the same RedNote account can restore its save files by opening the tool on a different device, and creators cannot view user storage contents. Cloud storage is still an internal beta capability and cannot serve as the sole save-file backend.
 
-| API | 关键入参 | 返回结构（`resolve`） | 核心规则 |
+| API | Key input parameters | Return structure (`resolve`) | Core rules |
 |---|---|---|---|
-| `addCloudStorage` | `{ collection: string, items: [{ content: object }] }` | `{ data: [{ id, status }], errMsg }` | **注意 `content` 必须为对象（传字符串会在本地报错）**；`id` 为服务端生成的 24 位十六进制字符串；**逐项结果按位置与输入一一对应**（不要用返回 `id` 做对应，`UNKNOWN` 且后端未返回 `id` 时 `id` 为 `""`）；`status` 为 `"SUCCESS" \| "FAILED" \| "UNKNOWN"` |
-| `updateCloudStorage` | `{ collection: string, items: [{ id: string, content: object }] }` | `{ data: [{ id, status }], errMsg }` | **批量整行覆盖（非字段合并）**！未提交字段不保留，要保留的字段必须一起提交；同一批次禁止重复 `id`；无版本校验（多端并发以后生效写入为准） |
-| `queryCloudStorage` | `{ collection?: string, ids?: string[], cursor?: string, limit?: number }` | `{ items: [{ id, collection, content }], nextCursor?, hasMore?, errMsg }` | 支持三种查法：`collection + ids`（非空不重复）点查（`collection` 必填，不返回分页字段）、仅传 `collection` 分类分页（默认 `limit: 20`，末页不返回 `nextCursor`）、都不传跨全部分类分页。读取失败整次 `reject`，`items: []` 才代表真实无数据 |
-| `removeCloudStorage` | `{ collection: string, ids: string[] }` | `{ data: [{ id, status }], errMsg }` | 按 `id` 批量硬删不可恢复，但幂等（目标不存在也成功）；**重复 `id` 在 SDK 本地直接拒绝（`errCode: 10001`，请求未发出）**；删除前确保无在途写入 |
+| `addCloudStorage` | `{ collection: string, items: [{ content: object }] }` | `{ data: [{ id, status }], errMsg }` | **Note: `content` must be an object (passing a string causes a local error)**; `id` is a 24-character hexadecimal string generated by the server; **per-item results correspond one-to-one with the inputs by position** (do not use the returned `id` for mapping; when `UNKNOWN` and the backend does not return `id`, `id` is `""`); `status` is `"SUCCESS" \| "FAILED" \| "UNKNOWN"` |
+| `updateCloudStorage` | `{ collection: string, items: [{ id: string, content: object }] }` | `{ data: [{ id, status }], errMsg }` | **Batch whole-row overwrite (not field merge)**! Unsubmitted fields are not retained; fields you want to keep must be submitted together; duplicate `id` within the same batch is forbidden; no version validation (with concurrent writes from multiple clients, the later write wins) |
+| `queryCloudStorage` | `{ collection?: string, ids?: string[], cursor?: string, limit?: number }` | `{ items: [{ id, collection, content }], nextCursor?, hasMore?, errMsg }` | Supports three query modes: `collection + ids` (non-empty, non-duplicate) point query (`collection` required, no pagination fields returned), passing only `collection` for category pagination (default `limit: 20`, last page does not return `nextCursor`), or passing neither for pagination across all categories. A read failure fails the entire `reject`; only `items: []` means there is genuinely no data |
+| `removeCloudStorage` | `{ collection: string, ids: string[] }` | `{ data: [{ id, status }], errMsg }` | Batch hard delete by `id` is irreversible but idempotent (succeeds even if the target does not exist); **duplicate `id` is rejected locally by the SDK (`errCode: 10001`, the request is never sent)**; ensure there are no in-flight writes before deleting |
 
-#### 云存储配额、限频、错误码与预览兜底
+#### Cloud storage quotas, rate limits, error codes, and preview fallbacks
 
-1. **配额与限频上限**：
-   - **单批条数上限**：单批最多 **100 条**（`items` / `ids`，超限返回 `errCode: 1002`）。
-   - **单条大小上限**：单条 `content` 经 JSON 序列化（UTF-8）后不超过 **64KB（65536 字节）**（超限返回 `errCode: 1003`）。存档类数据只存必要字段、剔除静态配置；超大存档自行按主记录 + 分段记录拆分。
-   - **接口限频**：按「小工具 × 接口」维度限频，默认每个小工具每个接口 **150 QPS**（一次批量调用消耗一次额度，超限返回 `errCode: 2009` 且发生在鉴权之前）。写入须在本地节流合并，勿在游戏循环中直接调用。
-2. **批量写非事务 & 未知状态对账**：
-   - 顶层 `resolve`（含 `errCode: 2003` 部分成功）不代表每一项都成功，必须逐项检查 `res.data[i].status`。
-   - 遇到 `errCode: 2004` 或单条 `status === "UNKNOWN"` 时，**严禁盲目重发 `addCloudStorage`**（会产生重复记录），应先通过 `queryCloudStorage` 对账并复用已确认的同一份快照/分段；不因拿到 `id` 就覆盖旧行。对账计划不能随着玩家继续游戏而不断换新，确认结果必须对应实际提交内容；遇到 `errCode: 2001`（存储读写失败）或 `2005`（唯一键冲突）时不得伪装成「无数据」清空玩家本地进度。
-3. **非破坏性进度合并（Merge Highest Progress）**：
-   - 遍历完整分页后，按业务语义合并：永久解锁/收藏/最高分可取最大值或并集；钱包、消耗品、当前局跟随胜出档。先考虑转生代数和长期进度，同进度再比较保存时间；保留关卡种子/生成版本与前沿/重访/支线状态，取消关注不能被旧档重新激活。空列表不删除本机已确认云档；读失败或分页不完整时不写新档。
-4. **无白名单 / 审核预览环境兜底**：
-   - 未授权（`1006`）时隐藏云端入口，设备存档独立工作；缺方法或版本不满足时如实说明能力不可用。只有原生设备保存已确认才提示「已保存在本机」；内存、挂起请求、部分写入和失败都不算保存成功，不自动创建空备份覆盖旧数据。恢复、容量分段与合并上游检查见 [save-recovery.md](save-recovery.md)。
+1. **Quota and rate-limit ceilings**:
+   - **Per-batch item limit**: at most **100 items** per batch (`items` / `ids`; exceeding the limit returns `errCode: 1002`).
+   - **Per-item size limit**: A single `content` must not exceed **64 KB (65536 bytes)** after JSON serialization (UTF-8) (returns `errCode: 1003` when exceeded). Store only the necessary fields in save-type data and strip out static configuration; for oversized saves, split them yourself into a main record + segment records.
+   - **API rate limiting**: Rate limits are applied per "mini-tool × API" dimension, defaulting to **150 QPS** per API per mini-tool (one batch call consumes one unit of quota; exceeding it returns `errCode: 2009` and occurs before authentication). Writes must be throttled and merged locally; do not call this directly inside the game loop.
+2. **Batch writes are non-transactional & unknown-state reconciliation**:
+   - A top-level `resolve` (including the `errCode: 2003` partial-success case) does not mean every item succeeded; you must check `res.data[i].status` item by item.
+   - When you encounter `errCode: 2004` or a single `status === "UNKNOWN"`, **it is strictly forbidden to blindly resend `addCloudStorage`** (this would create duplicate records). You should first reconcile via `queryCloudStorage` and reuse the same confirmed snapshot/segment; do not overwrite old rows just because you received `id`. The reconciliation plan must not keep switching to new data as the player continues playing, and the confirmation result must correspond to the content actually submitted. When you encounter `errCode: 2001` (storage read/write failure) or `2005` (unique key conflict), you must not disguise it as "no data" and clear the player's local progress.
+3. **Non-destructive progress merge (Merge Highest Progress)**:
+   - After traversing the complete pagination, merge according to business semantics: permanent unlocks/collections/highest scores can take the maximum value or the union; wallet, consumables, and the current run follow the winning save. First consider rebirth generation count and long-term progress, then compare save time if progress is equal; preserve level seeds/generation versions along with frontier/revisit/side-quest states, and an unfollowed item must not be reactivated by an old save. An empty list does not delete the locally confirmed cloud save; do not write a new save when a read fails or pagination is incomplete.
+4. **No whitelist / review preview environment fallback**:
+   - When unauthorized (`1006`), hide the cloud entry and let device saves work independently; when a method is missing or the version is insufficient, honestly state that the capability is unavailable. Only prompt "Saved on this device" after a native device save is confirmed; in-memory data, pending requests, partial writes, and failures do not count as a successful save, and do not automatically create an empty backup that overwrites old data. For recovery, capacity segmentation, and upstream merge checks, see [save-recovery.md](save-recovery.md).
 
 ---
 
-## 6. 分享发笔记激励与保存相册（`postNote` / `writeTempFile` / `saveImageToPhotosAlbum`）
+## 6. Sharing incentives for posting a note and saving to the photo album (`postNote` / `writeTempFile` / `saveImageToPhotosAlbum`)
 
-详细激励合规原则参见 [note-rewards.md](note-rewards.md)。在代码实现与审核排查中须遵守以下要点：
+For detailed incentive compliance principles, see [note-rewards.md](note-rewards.md). The following points must be followed in code implementation and review troubleshooting:
 
-1. **三种笔记模式与标准媒体链路（Canvas → 临时文件 → 发笔记 / 存相册）**：
-   - `window.xhs.miniTool.writeTempFile({ data })` 支持将 `png / jpeg / webp / gif / mp4` 的 Base64 或带 `data:` 前缀的 Data URI 写入本地临时文件，返回 `{ filePath }`（即用即弃，不可持久化）。
-   - `window.xhs.miniTool.postNote` 支持三种 `pageType`：
-     - **视频笔记（`pageType: "video_publish"`）**：
+1. **Three note modes and the standard media pipeline (Canvas → temporary file → post note / save to album)**:
+   - `window.xhs.miniTool.writeTempFile({ data })` supports writing the Base64 of `png / jpeg / webp / gif / mp4`, or a Data URI with the `data:` prefix, to a local temporary file, and returns `{ filePath }` (use-and-discard; it cannot be persisted).
+   - `window.xhs.miniTool.postNote` supports three types of `pageType`:
+     - **Video note (`pageType: "video_publish"`)**:
        ```js
        await window.xhs.miniTool.postNote({
          title,
@@ -271,61 +271,61 @@ export function callXhs(method, params = {}, timeoutMs = 420) {
          pageType: "video_publish",
          mediaInfo: {
            video_resources: {
-             video_url: videoFilePath, // 必须为 writeTempFile(mp4DataUrl) 返回的本地路径
-             ...(coverFilePath ? { cover_url: coverFilePath } : {}), // 仅在 writeTempFile(coverDataUrl) 成功返回 filePath 时传入，切勿传原始 data:image/... 字符串
+             video_url: videoFilePath, // Must be the local path returned by writeTempFile(mp4DataUrl)
+             ...(coverFilePath ? { cover_url: coverFilePath } : {}), // Pass this only when writeTempFile(coverDataUrl) successfully returns a filePath; never pass the raw data:image/... string
            },
          },
        });
        ```
-     - **实况图片笔记（`pageType: "slides_edit"`，客户端 `9.43+`）**：
-       `mediaInfo: { live_photo_sources: [{ url: coverFilePath, video_url: videoFilePath }] }`（1–18 组）。
-     - **图文笔记（`pageType: "photo_publish"`）**：
-       `mediaInfo: { image_resources: [{ url: coverFilePath || coverDataUrl }] }`（1–18 张，`url` 可为本地 `filePath` 或 `data:` URI）。
-     - **保存相册**：`window.xhs.miniTool.saveImageToPhotosAlbum({ filePath: coverFilePath || coverDataUrl })`。
+     - **Live photo note (`pageType: "slides_edit"`, client-side `9.43+`)**:
+       `mediaInfo: { live_photo_sources: [{ url: coverFilePath, video_url: videoFilePath }] }` (groups 1–18).
+     - **Image-and-text note (`pageType: "photo_publish"`)**:
+       `mediaInfo: { image_resources: [{ url: coverFilePath || coverDataUrl }] }` (1–18 images; `url` may be a local `filePath` or `data:` URI).
+     - **Save to album**: `window.xhs.miniTool.saveImageToPhotosAlbum({ filePath: coverFilePath || coverDataUrl })`.
 
-2. **视频分享（`video_publish`）真机变成发图片（`photo_publish`）的四大高发根因与强制修复规范**：
-   - **根因 A（`postNote` 短超时误触发 `catch` 图文降级覆盖）**：
-     `postNote` 的成功回调要等到**原生发布页被唤起且用户在原生编辑器内点击发布后**才会 resolve（耗时通常数秒至数十秒）。若代码把 `await callXhs("postNote", { pageType: "video_publish", ... }, 420)` 放在 `try { ... } catch {}` 中，并在 `catch` 下方写了兜底的 `postNote({ pageType: "photo_publish" })`，那么原生视频发布页刚拉起 `420ms` 就会因为等待用户操作超时抛错进入 `catch`，随即调用 `photo_publish` 把原生视频编辑器直接覆盖成图文发布页！
-     - **修复铁律**：
-       1. 乐观奖励仍在点击同步帧（`t = 0ms`）立即发放，绝不阻塞 UI；
-       2. `writeTempFile` 涉及数百 KB 至上 MB 的 MP4 / PNG 解码与手机闪存写入，必须使用独立的落盘超时（如 `FILE_IO_TIMEOUT_MS = 5000ms`），不可复用 `400ms` 超时；
-       3. 一旦 `tmpVideo.filePath` 获取成功并调用了 `postNote({ pageType: "video_publish", ... })`，**严禁在 `postNote` 超时或异常后继续回退调用 `photo_publish`**！仅当 `writeTempFile` 未能产出 `videoFilePath` 时才可降级为 `photo_publish`。
-   - **根因 B（`video_resources.cover_url` 误传 `data:image/png;base64,...`）**：
-     不同于 `image_resources[].url` 支持 Data URI，`video_resources.cover_url` 要求传入 `writeTempFile` 返回的本地文件路径。若封面 `writeTempFile` 失败时把 `coverDataUrl` 直接塞进 `cover_url`，会导致 `video_publish` 参数校验失败。**修复**：严格区分 `coverFilePath` 与 `coverDataUrl`，仅在 `coverFilePath` 非空时传入 `cover_url`。
-   - **根因 C（iOS WKWebView `MediaRecorder('video/mp4')` 的 `safetyTimer` 过短与 MIME 前缀带 `codecs`）**：
-     iOS 硬件编码器（`VideoToolbox`）在 `recorder.stop()` 后封装 `moov` box 并完成 `FileReader.readAsDataURL` 需要 `400ms–900ms`。若 `safetyTimer` 设为 `durationMs + 450ms`，会在 `onstop` 完成前强行中断并返回 `null`。**修复**：将 `safetyTimer` 放宽至 `durationMs + 2500ms`，每帧调用 `videoTrack.requestFrame?.()`，并将读取到的 Data URI 头部统一规范化为 `'data:video/mp4;base64,' + b64`（剥离 `;codecs=avc1...` 参数），确保 `writeTempFile` 准确识别为 `.mp4`。
-   - **根因 D（Android WebView 的 `MediaRecorder` 仅支持 `video/webm`，不支持 `video/mp4`）**：
-     大量 Android WebView 的 `MediaRecorder.isTypeSupported('video/mp4')` 返回 `false`（仅支持 `video/webm`），而 `writeTempFile` 只接受 `mp4` 不接受 `webm`。**修复**：采用双层录制管线——优先尝试硬件 `MediaRecorder('video/mp4')`；当不可用或返回空时，自动回退到**纯 JS H.264 Constrained Baseline（`avc1.42C01E` `I_PCM` 宏块，BT.601 studio-swing `16..235` YUV420p 免防竞争字节转义 + `faststart` `ftyp + moov + mdat` ISO-BMFF 封装）编码器**，在任何 Android / iOS WebView 与桌面预览器中均可在 `< 40ms` 内从 2D Canvas 合成 100% 合规的 `data:video/mp4;base64,...` 视频流（已通过 `ffprobe` 与 Apple `AVFoundation` `avconvert` 零错误解码验证）。
+2. **Four high-frequency root causes and mandatory fix specifications for video sharing (`video_publish`) degrading to image posting (`photo_publish`) on physical devices**:
+   - **Root cause A (`postNote` short timeout falsely triggers `catch` image-and-text downgrade override)**:
+     The success callback of `postNote` only resolves **after the native publishing page is invoked and the user taps Publish inside the native editor** (typically taking several seconds to tens of seconds). If the code places `await callXhs("postNote", { pageType: "video_publish", ... }, 420)` inside `try { ... } catch {}` and writes a fallback `postNote({ pageType: "photo_publish" })` below `catch`, then as soon as the native video publishing page launches `420ms`, it will throw an error because it times out waiting for user action and enter `catch`, immediately calling `photo_publish` to override the native video editor with the image-and-text publishing page!
+     - **Iron rule for fixes**:
+       1. The optimistic reward is still granted immediately on the tap frame (`t = 0ms`) and must never block the UI;
+       2. `writeTempFile` involves decoding MP4 / PNG files ranging from hundreds of KB to several MB and writing them to phone flash storage; it must use a dedicated disk-write timeout (e.g., `FILE_IO_TIMEOUT_MS = 5000ms`) and must not reuse the `400ms` timeout;
+       3. Once `tmpVideo.filePath` succeeds and `postNote({ pageType: "video_publish", ... })` has been called, **it is strictly forbidden to continue falling back to `photo_publish` after `postNote` times out or throws an error**! Downgrade to `photo_publish` only when `writeTempFile` fails to produce `videoFilePath`.
+   - **Root cause B (`video_resources.cover_url` mistakenly passes `data:image/png;base64,...`)**:
+     Unlike `image_resources[].url`, which supports Data URIs, `video_resources.cover_url` requires the local file path returned by `writeTempFile`. If `coverDataUrl` is passed directly into `cover_url` when the cover `writeTempFile` fails, it will cause `video_publish` parameter validation to fail. **Fix**: Strictly distinguish between `coverFilePath` and `coverDataUrl`, and pass `cover_url` only when `coverFilePath` is non-empty.
+   - **Root cause C (iOS WKWebView `MediaRecorder('video/mp4')` with `safetyTimer` too short and MIME prefix carrying `codecs`)**:
+     The iOS hardware encoder (`VideoToolbox`) needs `400ms–900ms` to mux the `moov` box and complete `FileReader.readAsDataURL` after `recorder.stop()`. If `safetyTimer` is set to `durationMs + 450ms`, it will forcibly abort before `onstop` completes and return `null`. **Fix**: Relax `safetyTimer` to `durationMs + 2500ms`, call `videoTrack.requestFrame?.()` on every frame, and uniformly normalize the header of the read Data URI to `'data:video/mp4;base64,' + b64` (stripping the `;codecs=avc1...` parameter) to ensure `writeTempFile` accurately identifies it as `.mp4`.
+   - **Root cause D (Android WebView's `MediaRecorder` only supports `video/webm`, not `video/mp4`)**:
+     Many Android WebViews return `false` from `MediaRecorder.isTypeSupported('video/mp4')` (only supporting `video/webm`), while `writeTempFile` only accepts `mp4` and not `webm`. **Fix**: Adopt a dual-layer recording pipeline — first try the hardware `MediaRecorder('video/mp4')`; when it is unavailable or returns empty, automatically fall back to a **pure JS H.264 Constrained Baseline (`avc1.42C01E` `I_PCM` macroblocks, BT.601 studio-swing `16..235` YUV420p with anti-emulation-prevention byte escaping + `faststart` `ftyp + moov + mdat` ISO-BMFF muxing) encoder**, which can composite a 100% compliant `data:video/mp4;base64,...` video stream from a 2D Canvas within `< 40ms` in any Android / iOS WebView and desktop previewer (verified with zero-error decoding by `ffprobe` and Apple's `AVFoundation` `avconvert`).
 
-3. **合理步数/道具激励设计**：
-   - 可在**步数耗尽/闯关失败弹窗**提供「发笔记 +5 步续命」、在**首页/选关/局内顶栏**提供「发笔记领 +3 步开局加油包」、在**过关结算/互动剧场弹窗**提供「晒动态视频战报领奖励」。
-   - 设定每日奖励上限（如每日最多 3 次激励），且**必须 100% 保留免费重开、免费下一关与正常通关路径**，不得强制发笔记才能继续游玩。
-4. **绝对禁止调用 `navigator.clipboard`**：
-   - **千万不要**在 `postNote` 不可用的浏览器降级分支里调用 `navigator.clipboard.writeText(...)` 或 `document.execCommand("copy")`！容器禁用剪贴板 API，且构建静态审计脚本 `audit-minitool.mjs` 会直接报错拦截（`PROBLEMS: - clipboard in assets/app.js`）。
-   - 在无 `postNote` / `saveImageToPhotosAlbum` 的审核预览环境中，点击「发布小红书笔记」或「保存海报到相册」应直接完成预览闭环（发放预览态步数奖励 + 弹出 Toast 提示），保证按钮 100% 可点击、状态可验证。
+3. **Reasonable step/prop incentive design**:
+   - You can offer "post a note for +5 steps to continue" in the **out-of-steps / level-failure popup**, offer a "post a note to claim a +3-step head-start booster pack" in the **home page / level select / in-game top bar**, and offer "share a dynamic video battle report to claim rewards" in the **level-clear settlement / interactive theater popup**.
+   - Set a daily reward cap (e.g., at most 3 incentivized actions per day), and you **must 100% preserve the free restart, free next-level, and normal level-clear paths**; posting a note must not be forced in order to continue playing.
+4. **Calling `navigator.clipboard` is absolutely forbidden**:
+   - **Never** call `navigator.clipboard.writeText(...)` or `document.execCommand("copy")` in the browser fallback branch where `postNote` is unavailable! The container disables the clipboard API, and the static audit script `audit-minitool.mjs` will directly report an error and block it (`PROBLEMS: - clipboard in assets/app.js`).
+   - In a review preview environment without `postNote` / `saveImageToPhotosAlbum`, clicking "Publish a RedNote note" or "Save the poster to the album" should directly complete the preview loop (grant preview-mode step rewards + show a Toast prompt), ensuring the button is 100% clickable and the state is verifiable.
 
 ---
 
-## 7. 9.53+ 新增能力：卡片/图片分享（`share`）、包内 `Worker` 与 `assets/` 主包体积优化
+## 7. New capabilities in 9.53+: card/image sharing (`share`), in-package `Worker` and `assets/` main package size optimization
 
-### 7.1 小工具卡片与指定图片分享（`window.xhs.miniTool.share`，客户端 `9.53+` / `9530`）
+### 7.1 Mini-tool card and specified image sharing (`window.xhs.miniTool.share`, client `9.53+` / `9530`)
 
-- **接口与参数**：
-  - `await window.xhs.miniTool.share({ type: "card" })`：分享当前小工具卡片（小工具身份由容器自动绑定，无需传工具 ID）。
-  - `await window.xhs.miniTool.share({ type: "image", image_resource })`：分享小工具生成的指定图片（`image_resource` 必填，支持 `data:image/...` Base64 Data URI 或 `writeTempFile` 返回的本地文件路径；**仅用于站内私信**，站外渠道由容器使用当前页面截图生成的 H5 海报）。
-- **错误码与约束**：
-  - `10001`：参数错误（`type` 非法或 `type="image"` 未传字符串 `image_resource`）
-  - `15501`：图片解析/格式/路径权限/大小校验失败或来源不支持（含网络 URL）
-  - `15502`：面板展示失败、模拟器不支持、非全屏容器调用或分享流程未结束时重复调用
-  - `15503`：达到分享频次上限（每天每用户对同一小工具最多拉起 **10 次**分享）
-  - **注意**：仅全屏容器可用（半屏不展示分享面板）；用户触发分享行为即回调成功，不代表消息最终送达；低版本或模拟器不支持时可平滑回退至 `postNote` 或 `saveImageToPhotosAlbum` + 本地乐观反馈。
+- **APIs and parameters**:
+  - `await window.xhs.miniTool.share({ type: "card" })`: Share the current mini-tool card (the mini-tool identity is bound automatically by the container; no need to pass a tool ID).
+  - `await window.xhs.miniTool.share({ type: "image", image_resource })`: Share a specified image generated by the mini-tool (`image_resource` is required; supports a `data:image/...` Base64 Data URI or the local file path returned by `writeTempFile`; **for in-app direct messages only** — for off-platform channels, the container uses an H5 poster generated from a screenshot of the current page).
+- **Error codes and constraints**:
+  - `10001`: Parameter error (`type` is invalid, or `type="image"` was not passed as a string `image_resource`)
+  - `15501`: Image parsing/format/path permission/size validation failed, or the source is unsupported (including network URLs)
+  - `15502`: Panel display failed, simulator not supported, called in a non-fullscreen container, or called again before the sharing flow has finished
+  - `15503`: Sharing frequency limit reached (at most **10** shares per day per user for the same mini-tool)
+  - **Note**: Available only in fullscreen containers (the share panel is not shown in half-screen); a successful callback means the user triggered the share action, not that the message was ultimately delivered; when a lower version or simulator is not supported, you can gracefully fall back to `postNote` or `saveImageToPhotosAlbum` + local optimistic feedback.
 
-### 7.2 包内 Dedicated `Worker`（客户端 `9.53+` / `9530`）与 `assets/` 主包体积优化（`9.53.3+` / `9533`）
+### 7.2 In-package Dedicated `Worker` (client `9.53+` / `9530`) and `assets/` main package size optimization (`9.53.3+` / `9533`)
 
 1. **Dedicated `Worker`（`9.53+`）**：
-   - 仅支持引用上传包内的 classic `.js` 脚本（`new Worker("./assets/worker.js")`），不支持 `type: "module"`、外部 URL、`blob:` / `data:`、SharedWorker 或 Service Worker。
-   - 每个页面同时最多 **1 个** Worker 实例（超出抛 `QuotaExceededError`）；页面连续隐藏 30 秒后平台自动回收 Worker（可通过 `worker.onTerminate(cb)` 监听回收通知，返回前台后重新创建）。
-   - **高消耗标记**：只要实际调用了 `new Worker(...)`，就必须在包根目录 `mini_tool.json` 中标记 `{"is_high_consumption_scene": true}`。
-2. **`assets/` 静态资源主包体积优化策略（`9.53.3+`）**：
-   - 将体积较大、非首屏或可延后加载的图片、字体等作为**独立文件**（不做 Base64 内联）放进 `assets/` 目录并使用本地路径（如 `./assets/...`）引用，完整打包上传后，平台在启用该策略的范围内会自动对 `assets/` 启用主包体积优化（减少打开小工具时随主包下载的内容）。
-   - 首屏强依赖且体积小的资源可放在 `assets/` 之外随主包下发；由于参与优化的资源不保证全部离线立即可用，页面应为资源加载失败准备占位渲染或重试兜底。
+   - Only referencing a classic `.js` script (`new Worker("./assets/worker.js")`) uploaded in the package is supported; `type: "module"`, external URLs, `blob:` / `data:`, SharedWorker, and Service Worker are not supported.
+   - Each page may have at most **1** Worker instance at a time (exceeding it throws `QuotaExceededError`); after a page stays hidden continuously for 30 seconds the platform automatically reclaims the Worker (you can listen for the reclamation notice via `worker.onTerminate(cb)` and recreate it after returning to the foreground).
+   - **High-consumption flag**: whenever `new Worker(...)` is actually called, you must mark `{"is_high_consumption_scene": true}` in `mini_tool.json` at the package root directory.
+2. **`assets/` static-asset main-package size optimization strategy (`9.53.3+`)**:
+   - Place large, non-first-screen, or lazily loadable images, fonts, etc. as **standalone files** (without Base64 inlining) in the `assets/` directory and reference them with local paths (such as `./assets/...`); after the complete package is uploaded, the platform automatically enables main-package size optimization for `assets/` within the scope where this strategy is enabled (reducing what is downloaded together with the main package when the mini-tool is opened).
+   - Resources that the first screen strongly depends on and that are small in size may be kept outside `assets/` and delivered with the main package; because resources participating in the optimization are not guaranteed to be available offline immediately, pages should prepare placeholder rendering or retry fallbacks for resource load failures.

@@ -5,7 +5,7 @@
  *   node check-pointer-parity.mjs <dist-dir> [--start x,y] [--control <selector>] [--settle-ms 4500] [--timeout-ms 90000] [--json]
  *
  * The failure this catches is the one that keeps reaching the market as
- * 「小工具功能缺陷，可能是页面按钮无法点击」:
+ * "Mini-tool functionality defect, possibly because the page button cannot be clicked":
  *
  *   `@media (pointer: coarse)` / `navigator.maxTouchPoints` answer "is this a touch
  *   device". What the work needs to know is "is the phone layout in use". The two
@@ -30,7 +30,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { existsSync } from 'node:fs'
 
-/** 递归列出 dist 下的文件（静态扫描用）。 */
+/** Recursively list files under dist (for static scanning). */
 function walkFiles(dir) {
   const out = []
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -108,10 +108,10 @@ const chromium = await loadChromium(DIST)
 /* Element names that plausibly denote an on-screen control. A whole-DOM diff is far too
    noisy: two runs routinely land on different screens and every panel shows as a
    difference. Restricting to control-ish names is what makes the signal usable. */
-/* RESPONSE 只对"可拖动的"控件有意义（摇杆/方向盘一类）。它必须和下面那个前置条件
-   用同一个正则：早先前置条件用的是宽口径的 CONTROL_RE，只要触摸档里有个菜单按钮就算
-   "有控件"，而拖拽目标又只认窄口径，于是探针到不了战斗界面的作品一律被误判为失败。
-   两边口径必须一致。 */
+/* RESPONSE is only meaningful for "draggable" controls (joystick/steering-wheel type). It must be consistent with the precondition below
+   Use the same regex: the earlier precondition used the broad CONTROL_RE, counting any touch profile that has a menu button as
+   "has controls", while the drag target only accepted the narrow definition, so works whose probe never reached the combat screen were all misjudged as failures.
+   The two definitions must be consistent. */
 const DRAGGABLE_RE = /stick|joy|dpad|d-pad|thumb|pad\b|steer|wheel|move/i
 
 const CONTROL_RE =
@@ -129,9 +129,9 @@ const SPY = `(()=>{const m=new WeakMap();
 const SNAP = `(()=>{const out=[];
   const walk=(el)=>{ for(const c of el.children){
     const cs=getComputedStyle(c), r=c.getBoundingClientRect();
-    /* 不要把 pointer-events:none 算作"不可见"：摇杆外壳普遍是 pointer-events:none，
-       真正收事件的是里面的小球。带上这条会把摇杆从两边样本里一起滤掉，
-       parity 便永远看不出差异 —— 这是一次真实的漏报。 */
+    /* Do not count pointer-events:none as "invisible": joystick shells are commonly pointer-events:none,
+       and the one that actually receives events is the knob inside. Including this rule would filter the joystick out of both sample sets,
+       parity would never reveal the difference — this is a genuine false negative. */
     const vis = cs.display!=='none' && cs.visibility!=='hidden' && +cs.opacity>0.05
              && r.width>8 && r.height>8;
     const cls = (typeof c.className==='string' && c.className.trim())
@@ -199,10 +199,10 @@ async function responds(controlSel) {
   const { browser, page } = await open(cfg)
   await activate(page, cfg)
 
-  /* 找一个"可拖动控件"。注意很多作品的摇杆是**按下才浮现**的悬浮杆：静止时 hidden，
-     按在画布上才出现在指针处。只找静止可见的控件，会在鼠标档找不到、而触摸档
-     恰好抓到，报出一条假的"控件被指针类型挡掉了" —— roamforge 就是这样被误判的，
-     它五档全可用。所以先按玩家的做法来：找不到就先按住画布再找一次。 */
+  /* Find a "draggable control". Note that the joystick in many works is a floating stick that **appears only on press**: when idle it is hidden,
+     and it only shows up at the pointer position once you press on the canvas. Looking only for controls that are visible while idle will fail in the mouse profile while the touch profile
+     happens to catch it, reporting a bogus "control blocked by pointer type" — this is exactly how roamforge was misjudged,
+     since all five of its profiles work. So first follow what a player would do: if you can't find it, press and hold on the canvas and search again. */
   const findStick = () => page.evaluate((sel) => {
     const ok = (c) => {
       const cs = getComputedStyle(c), r = c.getBoundingClientRect()
@@ -229,8 +229,8 @@ async function responds(controlSel) {
   let box = await findStick()
   let held = false
   if (!box) {
-    /* 按住画布中下方召唤悬浮杆。按住不放，后面直接从这里拖，
-       松开会让它重新隐藏，再去 move+down 就又找不到了。 */
+    /* Press and hold the lower-middle area of the canvas to summon the floating stick. Keep holding it, then drag directly from there afterwards;
+       releasing makes it hide again, and a subsequent move+down won't find it. */
     await page.mouse.move(cfg.viewport.width * 0.32, cfg.viewport.height * 0.62)
     await page.mouse.down()
     held = true
@@ -285,12 +285,12 @@ for (const name of Object.keys(VIEWPORTS)) samples[name] = await sample(name)
    fine (text hints, layout nudges), but each one has to be looked at, because the
    failure mode is a work that looks perfect and cannot be played. */
 const POINTER_MQ = /matchMedia\s*\(\s*["'`][^"'`]*\((?:any-)?(?:pointer|hover)\s*:[^"'`]*["'`]\s*\)/g
-/* 产物里按指针类型分支的地方，逐条列出来供人看 —— 不作判定。
-   压缩之后没法可靠地判断某个分支是"控件显隐"还是"画质/文案"：
-   真正出事的写法是 `function isTouch(){return matchMedia(...).matches}`，
-   而 `show('touch-controls', isTouch())` 在几百行之外。试过静态污点追踪，
-   要么漏掉真缺陷、要么把一堆只调 dpr 的作品判失败 —— 噪音大的检查等于没有检查。
-   判定交给下面的 VERDICT：能走到玩法就用动态对比，走不到就明说"未验证"。 */
+/* List out, one by one for humans to read, every place in the build output that branches on pointer type — without making any determination.
+   After compression, it is impossible to reliably tell whether a given branch is "control visibility" or "image quality/copy":
+   The pattern that actually causes problems is `function isTouch(){return matchMedia(...).matches}`,
+   while `show('touch-controls', isTouch())` is several hundred lines away. We tried static taint tracking,
+   Either it misses real defects, or it fails a batch of works that only tweaked dpr — a noisy check is the same as no check at all.
+   Leave the judgment to the VERDICT below: if it can reach the gameplay, use dynamic comparison; if it can't, explicitly state "unverified". */
 const gating = []
 for (const f of walkFiles(DIST)) {
   if (!f.endsWith('.js')) continue
@@ -345,7 +345,7 @@ else out.checks.binding = 'ok'
 const r = await responds(CONTROL)
 const touchHadControls = samples['phone-touch'].items.some((i) => DRAGGABLE_RE.test(i.key))
 if (r.skipped && touchHadControls)
-  fail('response', '手机尺寸下鼠标档找不到任何可拖动控件，而触摸档有 —— 控件被指针类型挡掉了')
+  fail('response', 'At phone size, draggable controls appear for touch but disappear with a mouse. Check pointer-type rules.')
 else if (r.skipped)
   out.checks.response =
     'skipped (no draggable control on the screen the probe reached — if this work has a stick ' +
@@ -354,21 +354,21 @@ else out.checks.response = {visualChange:r.changed, idleAnimated:r.animated, box
 out.inconclusive=true
 out.checks.gameplay='Project-specific input-dependent world movement and release-to-zero assertions required; screenshot differences are not proof.'
 
-/* 3b. VERDICT — 通过 / 失败 / 未验证，三态。
-   上一轮正是栽在只有两态上：探针走不到玩法画面，parity 比较了两个空集合，
-   工具打印 ✓，而那个作品在任何桌面浏览器上整组转向/刹车/氮气根本不渲染，
-   两次被市场退回。"没测到"不是"通过"，必须单独说出来。 */
+/* 3b. VERDICT — pass / fail / unverified, three states.
+   The previous round stumbled precisely because it had only two states: the probe couldn't reach the gameplay screen, so parity compared two empty sets,
+   The tool prints ✓, yet that work has the entire steering/brake/nitro group not rendering at all in any desktop browser,
+   and it was rejected by the marketplace twice. "Not detected" is not "passed" — it must be stated separately. */
 const reached = !r.skipped
 if (!reached) out.inconclusive = true
 
-/* 4. COVERAGE — 探针到底有没有看见过控件？
-   一档都没看见，说明它连玩法画面都没进，上面的 parity / binding 是在比较两个
-   空集合。这**不是"查出问题"，是"没测到"** —— 归入 inconclusive，和 3b 同一路，
-   否则同一种情形会因为 CONTROL_RE 有没有误匹配到菜单按钮而一会儿报 1、一会儿报 2。 */
+/* 4. COVERAGE — Did the probe actually see the control?
+   It didn't see a single one, which means it never even entered the gameplay screen, so the parity / binding checks above are comparing two
+   empty sets. This is **not "found a problem", it's "not measured"** — classify it as inconclusive, same path as 3b,
+   otherwise the same situation would report 1 or 2 depending on whether CONTROL_RE happened to mis-match a menu button. */
 const sawControl = Object.values(samples).some((s2) => s2.items.some((i) => CONTROL_RE.test(i.key)))
 if (!sawControl) {
   out.inconclusive = true
-  out.checks.coverage = '探针在所有档位都没看到任何控件 —— 没走到玩法画面，parity / binding 无效'
+  out.checks.coverage = 'No controls appeared in any configuration. The probe did not reach gameplay, so parity and binding are unverified.'
 } else {
   out.checks.coverage = `ok (saw controls in ${Object.entries(samples).filter(([, s2]) => s2.items.some((i) => CONTROL_RE.test(i.key))).length} viewport(s))`
 }
@@ -381,23 +381,23 @@ if (JSON_OUT) {
 } else {
   console.log(`${!out.ok ? '✗' : out.inconclusive ? '?' : '✓'} pointer/touch parity — ${path.basename(path.dirname(DIST))}`)
   if (out.ok && out.inconclusive) {
-    console.log('   ? 未验证 —— 通用显隐/截图探针不能证明玩家控制；另需实际世界位移、释放归零和业务状态断言。')
-    console.log('     未到玩法时用 --start x,y 或专用入口测试；检查完整委托监听和兼容桥。')
-    console.log('     控件显隐只能按**布局**（max-width / max-height）决定，或者干脆常显 ——')
-    console.log('     控件本来就是 pointer 事件驱动的，鼠标能用，按 (pointer:coarse) 藏掉它没有任何收益。')
+    console.log('   ? Unverified. Visibility and screenshots alone cannot establish player control. Assert movement in world coordinates, reset on release and gameplay state.')
+    console.log('     If gameplay was not reached, use --start x,y or a game-specific entry test. Inspect delegated listeners and the compatibility bridge.')
+    console.log('     Use layout constraints (max-width / max-height) to show controls, or keep them visible.')
+    console.log('     Pointer events already support a mouse. A (pointer:coarse) condition can hide usable controls.')
   }
   if (out.checks.parity !== 'ok')
-    for (const p of out.checks.parity) console.log(`   ✗ 门控：${p.pair} 下消失的控件 → ${p.lost.join(' ')}`)
+    for (const p of out.checks.parity) console.log(`   ✗ Controls hidden by pointer type in ${p.pair}: ${p.lost.join(' ')}`)
   if (out.checks.binding !== 'ok')
     for (const b of out.checks.binding) console.log(`   · touch-only candidate (inspect delegation/bridge): ${b}`)
   if (out.checks.response) console.log('   · response: '+JSON.stringify(out.checks.response))
   if (out.checks.desktopInfo)
     for (const p of out.checks.desktopInfo)
-      console.log(`   · 参考：${p.pair} 下 ${p.lost.join(' ')} 不显示（桌面宽度有键盘位，通常是对的）`)
+      console.log(`   · For reference: ${p.pair} hides ${p.lost.join(' ')} (often expected at desktop widths with keyboard controls).`)
   if (out.checks.coverage && !String(out.checks.coverage).startsWith('ok'))
-    console.log(`   · 覆盖不足：${out.checks.coverage}`)
+    console.log(`   · Insufficient coverage: ${out.checks.coverage}`)
   if (Array.isArray(out.checks.pointerMedia)) {
-    console.log('   · 产物里按指针类型分支的地方（确认没有一处在决定控件显隐）：')
+    console.log('   · Pointer-type branches in the build (check whether any of these determine control visibility):')
     for (const g of out.checks.pointerMedia) console.log(`       ${g}`)
   }
   if (out.checks.pageerror) for (const e of out.checks.pageerror) console.log(`   ! ${e}`)

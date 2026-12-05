@@ -1,300 +1,300 @@
-# 小红书交互问题：定位、修复与验收
+# Diagnose and verify RedNote input problems
 
-用于转换游戏、修复「按钮无法点击／摇杆卡住／演示无法进入」时。以下来自实际转换与返修经验，不是平台拒审原因的推测，也不是所有作品都要套用的输入框架。实用工具按输入、结果、重置验证，不强加游戏摇杆。旧作品仅在本次任务涉及它们时修改。
+For converting games and fixing "button cannot be clicked / joystick stuck / demo cannot be entered". The following comes from actual conversion and rework experience, not speculation about platform rejection reasons, and it is not an input framework that every work must follow. Utility tools are verified by input, result, and reset, and a game joystick should not be forced onto them. Only modify legacy works when the current task involves them.
 
-## 先分清是哪一层失效
+## Identify where input fails
 
-审核模板不能定位根因。先从最终 ZIP 解压运行，记录启动异常、画面状态、事件序列、输入值和玩家世界坐标；按这一链路缩小范围：
+An audit template cannot locate the root cause. Start by unzipping and running the final ZIP, and record startup exceptions, screen state, event sequence, input values, and the player's world coordinates; narrow the scope along this chain:
 
-1. **启动**：模块是否执行完、监听是否绑定。WebGL、存储 getter、现代 API 抛错可留下有画面但无操作的页面。启动保护只负责呈现失败原因。
-2. **入口和布局**：演示是否真的退出、HUD 是否出现、透明层/宿主是否挡住命中点、菜单是否仍暂停输入。
-3. **输入**：down/move/up 到达哪些元素、来自哪类事件、谁持有当前手势、何时清理。
-4. **玩法**：输入已正确变化，角色是否正攀爬、工作、眩晕、碰墙或等待倒计时。检查进入及退出条件，不把所有停顿改成强制瞬移。
-5. **模拟与性能**：帧循环、dt、敌人/弹体/特效清理是否正常。手势值有效但世界不更新，继续查游戏逻辑或负载。
+1. **Startup**: whether the module finished executing and whether listeners are bound. WebGL, storage getter, or modern API errors can leave a page that renders but does not respond. Startup guards are only responsible for presenting the failure reason.
+2. **Entry point and layout**: whether the demo actually exits, whether the HUD appears, whether a transparent layer/host blocks the hit point, and whether the menu still pauses input.
+3. **Input**: which elements down/move/up reach, which event types they come from, who holds the current gesture, and when it is cleaned up.
+4. **Gameplay**: the input has already changed correctly — is the character climbing, working, stunned, hitting a wall, or waiting for a countdown? Check the entry and exit conditions; do not turn every pause into a forced teleport.
+5. **Simulation and performance**: whether the frame loop, dt, and enemy/projectile/effect cleanup are normal. If gesture values are valid but the world does not update, keep investigating the game logic or the load.
 
-无法复现时报告条件和覆盖范围，不能仅因宽屏鼠标可以点击就排除窄屏输入问题。自动演示能动也不证明玩家控制有效。
+When you cannot reproduce it, report the conditions and coverage; you cannot rule out a narrow-screen input problem merely because a mouse can click on a wide screen. The automatic demo moving also does not prove that player control works.
 
-## 已出现的错误及修正
+## Known failures and fixes
 
-| 症状或误判 | 根因 | 修正原则 |
+| Symptom or misjudgment | Root cause | Fix principle |
 |---|---|---|
-| PC 手机视图没有摇杆 | 用 `pointer:coarse` / `maxTouchPoints` 决定控件显隐 | 按游戏布局决定触控 HUD，鼠标准星/hover 才按真实指针类型；窗口与软件转屏后重新求值 |
-| 摇杆可见，预览拖不动 | 只监听 touch，或假定预览完整转发 Pointer Events | 以同一持有状态接入 Pointer、独立 Mouse/Touch 与必要的混合事件链；先核对已存在的兼容桥 |
-| 快速第二次拖动失效 | 全局800/1200ms时间窗同时吞掉兼容尾事件和新手势 | 按来源、触点、位置及生命周期关联同一手势；新一轮真实 down 立即可用，时间窗只能辅助识别尾事件 |
-| 鼠标松开仍移动，或下一次不能按 | up 被弹层截断、丢捕获、失焦或转屏未清理 | 捕获阶段监听全局释放；处理 up/cancel/lostpointercapture、blur、hidden、暂停、转屏；`buttons=0` 和新主指针可恢复漏 up |
-| 两指互相抢操作 | 所有触点共用一个全局 active，或任意 touchend 都归零 | 每个控件有自己的 owner；逐个查看 `changedTouches`，只释放匹配触点；第二指可用独立动作按钮 |
-| 摇杆边缘按住却不动，反向拖不顺 | 每次按下都把原点移到指尖；显示圆心和计算原点分离 | 在可见底座内以底座中心计算；底座外允许浮动起始，整个手势保持显示与计算一致 |
-| 转屏后方向相反或位置跳变 | 混用物理/逻辑坐标、重复旋转、把DPR当CSS缩放 | 鼠标、触摸、按钮/展台拖动共用一次逆变换；布局、相机、画布尺寸同步更新；转屏清理旧手势 |
-| 修复后一次动作触发两遍 | 已有鼠标→触摸桥，又给相同控件新增一套监听 | 检查完整入口、委托监听和兼容桥，移除重复路径或缩小旧桥范围；逐控件确认所有权 |
-| 点演示无效／一点击就切两次方向 | 入口只有touch；根据 `event.detail` 判断来源；up和click重复消费 | 验证真实鼠标、触屏、仅click和兼容尾事件；方向键只切方向，不能顺便启动游戏/声音或解除暂停 |
-| 暂停恢复后突然走动/放技能 | 仅清摇杆动画，键盘、动作边沿、held按钮仍残留 | 打开面板时清理完整输入状态，并明确暂停期间允许的恢复操作；恢复时从释放状态开始 |
+| No joystick in the PC phone view | Using `pointer:coarse` / `maxTouchPoints` to decide control visibility | Decide the touch HUD according to the game layout; use the mouse crosshair/hover only according to the real pointer type; re-evaluate after the window or software screen rotation |
+| Joystick is visible but cannot be dragged in the preview | Only listening to touch, or assuming the preview fully forwards Pointer Events | Hook up Pointer, independent Mouse/Touch, and the necessary hybrid event chain under the same holding state; first check the compatibility bridge that already exists |
+| The second rapid drag fails | A global 800/1200 ms time window swallows both the compatibility trailing events and the new gesture | Correlate the same gesture by source, touch point, position, and lifecycle; a new real down is immediately usable, and the time window can only assist in identifying trailing events |
+| Mouse released but still moving, or the next press doesn't register | up intercepted by an overlay, lost capture, focus loss, or orientation change not cleaned up | Listen for global release in the capture phase; handle up/cancel/lostpointercapture, blur, hidden, pause, and orientation change; `buttons=0` and the new primary pointer can recover a missed up |
+| Two fingers fighting over control | All touch points share one global active, or any touchend resets it to zero | Each control has its own owner; inspect `changedTouches` one by one and release only the matching touch point; the second finger can use a separate action button |
+| Joystick held at the edge but doesn't move; reverse drag is unsmooth | Origin moved to the fingertip on every press; displayed center and computed origin are separate | Compute within the visible base using the base center; allow a floating start outside the base, keeping display and computation consistent throughout the gesture |
+| Directions reversed or positions jump after orientation change | Mixing physical/logical coordinates, applying rotation twice, or treating DPR as CSS scaling | Mouse, touch, and button/kiosk drag share a single inverse transform; layout, camera, and canvas size update in sync; clean up old gestures on orientation change |
+| After the fix, one action fires twice | A mouse→touch bridge already exists, and a new set of listeners was added to the same control | Check all entry points, delegated listeners, and compatibility bridges; remove duplicate paths or narrow the old bridge's scope; confirm ownership per control |
+| Tap on demo has no effect / one tap switches direction twice | Entry only handles touch; source determined by `event.detail`; up and click consumed redundantly | Verify with a real mouse, touchscreen, click-only, and compatibility tail events; direction keys only switch direction and must not also start the game/audio or un-pause |
+| Sudden movement or skill cast after resuming from pause | Only joystick animation cleared; keyboard, action edge, and held button state still lingering | Clear the full input state when opening the panel, and explicitly define which resume actions are allowed during pause; resume from a released state |
 
-真实案例中的边界：COLD GAS 的旧版输入类之外已有鼠标转触摸桥。隔离输入类的失败不能证明旧整包不支持鼠标；迁入统一处理时，比赛控件要退出旧桥，其他仍依赖它的控件要保留。Tiny Bistro、RUNEFALL 和飞车类作品的具体控制结构不同，不直接覆盖整套输入类。
+Boundary in a real case: COLD GAS already has a mouse-to-touch bridge in addition to its legacy input class. A failure in the isolated input class does not prove the old full package lacks mouse support; when migrating to unified handling, match controls must exit the old bridge while other controls that still depend on it must keep it. Tiny Bistro, RUNEFALL, and racing-type works have different specific control structures and should not directly override the entire input class.
 
-## 实现时保持的约束
+## Constraints to maintain during implementation
 
-- 持有控件、普通菜单点击和方向切换不是同一种动作。为 held 按钮提供 click-only 脉冲时要有明确结束，并抑制同手势尾 click；不能把该节流策略套到所有菜单按钮。
-- `setPointerCapture` 可能在合成事件上抛错，捕获不是唯一的 move/up 通路。监听可释放，重进场景不累计处理器。
-- `Touch.target` 可能缺失，先安全取目标；需要回退时按 client 坐标命中，不能直接访问 `target.closest`。
-- `touch-action:none`、`preventDefault` 限定在玩法控制区；处理需要阻止默认动作的监听时声明 `passive:false`。保留菜单滚动、按钮点击和文字输入。
-- CSS缩放手机iframe的父页面坐标与子页client坐标不同；测试驱动负责一次映射，游戏按其自身舞台做一次逆变换。iframe只属于本地测试夹具，不打入小工具ZIP。
+- Holding a control, a normal menu click, and a direction switch are not the same kind of action. When providing a click-only pulse for a held button, it must have a clear end and suppress the tail click of the same gesture; this throttling strategy must not be applied to all menu buttons.
+- `setPointerCapture` may throw on synthetic events; capture is not the only move/up path. Listeners must be releasable, and re-entering the scene must not accumulate handlers.
+- `Touch.target` may be missing; safely obtain the target first; when a fallback is needed, hit-test by client coordinates and do not access `target.closest` directly.
+- `touch-action:none` and `preventDefault` are scoped to the gameplay control area; declare `passive:false` for listeners that need to prevent the default action. Preserve menu scrolling, button clicks, and text input.
+- When a phone iframe is CSS-scaled, the parent page coordinates differ from the child page's client coordinates; the test driver is responsible for a single mapping, and the game applies one inverse transform based on its own stage. The iframe belongs only to the local test fixture and is not bundled into the mini-tool ZIP.
 
-## 宿主占位与横竖屏
+## Host placeholder and landscape/portrait layout
 
-92px是早期某台带状态栏手机的合计测量，不能当成所有视口的顶部下限。区分系统安全区、实际宿主控件矩形和游戏边距；只加一次。优先模拟器注入的 `--safe-area-inset-*`，否则读取 `env()`，不支持时回退0。
+92px is a combined measurement from an early phone with a status bar and must not be treated as the top minimum for all viewports. Distinguish the system safe area, the actual host control rectangle, and game margins; add them only once. Prefer the `--safe-area-inset-*` injected by the simulator; otherwise read `env()`, falling back to 0 when unsupported.
 
-本次工作区采用的布局约定：物理竖屏顶部预算为系统top+48px；物理横屏宿主在左侧时改为系统left+48px，若方向按钮也占这条侧栏则为left+86px；横屏顶部只保留系统top。这些是可调整的项目参数，需按宿主实测修订，不是官方固定尺寸。不得把胶囊局部宽度变成整条画布空带。
+Layout conventions adopted in this workspace: the physical portrait top budget is system top + 48px; in physical landscape when the host is on the left side, it becomes system left + 48px, or left + 86px if the direction buttons also occupy that sidebar; landscape top retains only system top. These are adjustable project parameters that must be revised based on actual host measurements, not official fixed dimensions. Do not turn the capsule's partial width into a blank band across the entire canvas.
 
-方向按钮独立于旋转舞台，外框32×32 CSS px，示例位置 `leftSafe+48, topSafe+10`。零安全区时处于返回键旁边；top=41时y=51。软件顺时针横屏将物理top/right/bottom/left映射为逻辑left/top/right/bottom；逆时针用对应逆映射。启动后安全区变化也要更新，不能只等resize。
+Direction buttons are independent of the rotation stage, with an outer frame of 32×32 CSS px, example position `leftSafe+48, topSafe+10`. With zero safe area they sit next to the back button; when top=41, y=51. Software clockwise landscape maps physical top/right/bottom/left to logical left/top/right/bottom; counterclockwise uses the corresponding inverse mapping. Safe area changes after launch must also trigger an update; do not wait only for resize.
 
-`check-host-chrome.mjs` 的默认矩形只是可配置的本地模拟。用 `--viewport`、`--safe-area`、`--host-edge` 或 `--zones` 描述实测宿主。检查真实覆盖矩形和控件命中；不能因工具沿用旧规则就把正确布局改坏，也不能只降低阈值让它变绿。
+The default rectangle of `check-host-chrome.mjs` is only a configurable local simulation. Use `--viewport`, `--safe-area`, `--host-edge` or `--zones` to describe the measured host. Check the real overlay rectangle and control hit areas; do not break a correct layout just because the tool still follows old rules, and do not merely lower the threshold to make it turn green.
 
-## 从最终 ZIP 验证
+## Test the final ZIP
 
-记录ZIP SHA-256，解压同一包测试；交付副本必须字节一致。先用真实入口退出演示、开始一局，再使用必要的状态夹具隔离输入缺陷。录制用的 `record=1`、手动帧推进或暂停截图开关可能冻结循环：检查这些开关，不能把测试夹具停帧误判成游戏卡住。
+Record the ZIP SHA-256 and unzip that same package for testing; the delivered copy must be byte-identical. First use the real entry to exit the demo and start a round, then use the necessary state fixtures to isolate input defects. The `record=1` used for recording, manual frame stepping, or the pause-screenshot switch can freeze the loop: check these switches, and do not misjudge a test fixture's paused frame as the game being stuck.
 
-| 环境/动作 | 需要证明的结果 |
+| Environment/Action | Result that must be proven |
 |---|---|
-| 手机尺寸（例如390×844）`hasTouch:false,isMobile:false`，实际鼠标 | 可见摇杆/控制按钮；能从入口进入玩法；按住产生方向正确的玩家位移，松开输入归零 |
-| 同视口CDP触屏，实体设备另列 | 同样操作有效；两个触点可分别控制摇杆和动作，结束第二指不释放第一指 |
-| 竖屏、软件横屏、自然横屏 | 逻辑尺寸、方向、控件位置和暂停/恢复一致，宿主遮罩下可真实点击 |
-| CSS缩放手机iframe（例如0.85倍） | 带父容器偏移后仍正确命中和拖动，按可见底座边缘有即时响应 |
-| 至少20轮快速左右交替按下/拖动/松开 | 不吞下一次down，无累积偏移；每轮归零，控制世界实际发生变化 |
-| 纯MouseEvent、纯TouchEvent、Pointer→Mouse续接 | 各自和混合链均完成一次手势；缺少target/捕获失败不抛错 |
-| 拖出控件、cancel、丢捕获、漏up后重按、buttons=0 | 状态能释放或重新获取，不永远卡住 |
-| 持有中开菜单、失焦、隐藏、转屏 | 清理所有输入；恢复后重新操作，不残留移动/技能 |
-| 演示退出、暂停/返回、关键动作和存档重开 | 断言业务状态；不能只检查盒子、摇柄动画、命中或截图有变化 |
+| Phone size (e.g. 390×844) `hasTouch:false,isMobile:false`, real mouse | Visible joystick/control buttons; can enter gameplay from the entry; holding produces player displacement in the correct direction, and releasing the input returns to zero |
+| Same viewport CDP touch, physical device listed separately | The same operations work; two touch points can control the joystick and the action separately, and ending the second finger does not release the first |
+| Portrait, software landscape, natural landscape | Logical size, orientation, control positions, and pause/resume are consistent, and real clicks work under the host mask |
+| CSS-scaled phone iframe (e.g. 0.85×) | Still hits and drags correctly after accounting for the parent container offset, with immediate response at the visible base edges |
+| At least 20 rounds of rapid alternating left/right press/drag/release | Does not swallow the next down, no cumulative offset; each round returns to zero, and the control world actually changes |
+| Pure MouseEvent, pure TouchEvent, Pointer→Mouse continuation | Each and the mixed chain complete one gesture; a missing target or capture failure does not throw |
+| Dragging out of the control, cancel, lost capture, re-press after a missing up, buttons=0 | State can be released or reacquired, never stuck forever |
+| Opening the menu, losing focus, hiding, or rotating the screen while holding | Clean up all input; after resuming, re-operate with no leftover movement/skill |
+| Demo exit, pause/back, key actions, and save-and-restart | Assert business state; do not only check that the box, joystick animation, hit, or screenshot changed |
 
-世界位移要与玩家输入相关。自动前进、镜头晃动、敌人移动、粒子和摇柄动画都能改变截图；必要时对比无输入基线或按轴验证转向。功能测试中的测试夹具与人工通关分别记录。
+World displacement must correlate with player input. Auto-advance, camera shake, enemy movement, particles, and joystick animations can all change the screenshot; if necessary, compare against a no-input baseline or verify turning per axis. Record test fixtures in functional testing and manual playthroughs separately.
 
-## 报告通过、失败和未验证
+## Report passed, failed and unverified checks
 
-- 通用pointer探针是显隐/绑定/画面反应线索，不能证明玩家移动。元素未直接绑定mouse可能由document委托或旧桥承接；“没看到控件”可能尚未进玩法。保留日志，再做项目专用状态断言。
-- 探针未传 `--start` 时，空字符串不能直接 `split().map(Number)`，否则横坐标会变成0而不是默认居中，入口可能根本没打开；校验默认入口与显式坐标两条路径。
-- 旧探针6个环境顺序启动、等待再测响应，固定等待就约50秒；给整个流程45秒硬截止会提前终止正常检查。采用明确的整体预算，超时输出未验证并关闭它创建的浏览器；不把超时当作产品缺陷或通过。
-- 记录通用探针的失败、超时与项目专用证据，不删除不利结果。修正错误测试配置时说明原因，不能暗改断言掩盖真实失败。
-- 静态审计、普通浏览器、桥接SDK模拟、创服平台模拟器、Android和iOS真机分开报告。现代Chromium通过不等于Chrome61/GPU兼容，也不等于平台审核通过。
+- A generic pointer probe is a clue about visibility/binding/on-screen reaction, and cannot prove player movement. An element not directly bound to mouse events may be handled by document delegation or an old bridge; "not seeing the control" may mean gameplay has not been entered yet. Keep the logs, then add project-specific state assertions.
+- When the probe does not pass `--start`, an empty string must not directly `split().map(Number)`, otherwise the horizontal coordinate becomes 0 instead of the default centered value, and the entry may never have opened; validate both the default entry path and the explicit coordinate path.
+- The old probe starts 6 environments in sequence, waits, then tests the response; fixed waiting alone takes about 50 seconds, so giving the whole flow a 45-second hard deadline terminates normal checks early. Use an explicit overall budget, and on timeout output unverified and close the browser it created; do not treat a timeout as a product defect or as a pass.
+- Record failures, timeouts, and project-specific evidence for the general probe; do not delete unfavorable results. When correcting an erroneous test configuration, state the reason; never silently change assertions to mask real failures.
+- Report static audits, ordinary browsers, bridge SDK simulation, the Creator Services platform simulator, and Android/iOS physical devices separately. Passing on modern Chromium does not equal Chrome61/GPU compatibility, nor does it equal platform review approval.
 
-## 演示持续播放、iOS 点击不进入（COLD GAS，2026-10-17）
+## Demo keeps playing; iOS tap does not enter (COLD GAS, 2026-10-17)
 
-先查实际最终包，不凭症状判断事件缺失。本例旧小红书包只有 `click` 入口；WebKit 原生触摸实际收到 `pointerdown → touchstart → pointerup → touchend`，但画布没有产生后续 `click`，因而一直播放演示。最新上游则是 Pointer 入口。两者都应测试独立 Touch / Mouse / click 通路；不能概括成“iOS 不支持 Pointer”。
+First inspect the actual final package; do not judge events as missing based on symptoms. In this case the old RedNote package only had a `click` entry; WebKit native touch actually received `pointerdown → touchstart → pointerup → touchend`, but the canvas never produced the subsequent `click`, so it kept playing the demo. The latest upstream uses a Pointer entry instead. Both should be tested with independent Touch / Mouse / click paths; do not generalize this into "iOS does not support Pointer".
 
-- 入口提交只执行一次：同一完整轻触可由 Pointer、Touch 或 Mouse 的释放完成，另有 click-only 兜底；取消/拖动不能误入。记录开始时的页面，屏幕已改变时不误点新页。
-- 转换到菜单/玩法的状态、清理旧输入、显示新 UI 必须先完成。音频是可选副作用，不 `await resume()` 后才切换。构造器、音频节点初始化、同步异常、Promise 拒绝/挂起/无返回值都不能阻止游戏。
-- 部分音频图失败时释放该模块拥有的节点和调度器。独占上下文可以关闭；与背景音乐等模块共用的上下文只断开故障支路，避免无关声音一起失效。后续定时器、SFX 和后台恢复也应容错，保留一次可诊断日志，不让失败每帧重复报错。
-- 按来源、位置和手势关联吞掉这次入场的兼容尾 click（宿主也可能发 `detail=0`），防止点穿新菜单；下一次真实 down 立即开始新操作。不要用全局冷却吞掉连续点击，也不要仅靠 `event.detail` 推断输入来源。
-- 从最终 ZIP 在 Chromium 和 WebKit 分别验证原生触摸、手机尺寸真实鼠标、独立事件族与缩放 iframe；断言“演示→菜单→新手势→进入一局”。对音频节点、resume、后续 SFX/调度故障注入后仍应完成同一路径。
+- The entry commit executes exactly once: the same complete light tap may be completed by Pointer, Touch, or Mouse release, with a click-only fallback; cancel/drag must not enter by mistake. Record the page at start time, and do not mis-tap a new page when the screen has changed.
+- Transitioning to the menu/gameplay state, cleaning up old input, and showing the new UI must complete first. Audio is an optional side effect; do not switch only after `await resume()`. Constructor, audio node initialization, synchronous exceptions, and Promise rejection/hang/no return value must never block the game.
+- When part of an audio graph fails, release the nodes and scheduler owned by that module. An exclusive context may be closed; a context shared with modules such as background music should only have the faulty branch disconnected, so unrelated sounds do not fail together. Subsequent timers, SFX, and background restoration should also be fault-tolerant, keeping one diagnosable log entry and not repeating the error every frame.
+- Swallow the compatibility trailing click for this entry by correlating source, position, and gesture (the host may also send `detail=0`), to prevent tapping through the new menu; the next real down immediately starts a new operation. Do not use a global cooldown to swallow consecutive clicks, and do not infer the input source solely from `event.detail`.
+- From the final ZIP, verify in Chromium and WebKit respectively: native touch, real mouse at phone size, independent event families, and a scaled iframe; assert "demo → menu → new gesture → enter a round". The same path must still complete after fault injection into audio nodes, resume, and subsequent SFX/scheduler failures.
 
-本地 WebKit 是定位证据，不等于 iOS 小红书容器已通过；平台模拟器、Android/iOS 扫码与存档恢复仍单列实测结果。
+Local WebKit is locating evidence; it does not mean the iOS RedNote container has passed; platform simulator, Android/iOS QR-code scanning, and save restoration remain listed separately as measured results.
 
-## 开局音效与共享上下文（SKYBREAKER / Notebook Breach，2026-10-17）
+## Opening sound effect and shared context (SKYBREAKER / Notebook Breach, 2026-10-17)
 
-SKYBREAKER 旧包在 WebKit 原生触摸里复现了 click-only 入口无响应；Notebook Breach 的入口已含触摸释放兜底，正常触摸通过，但给 `createOscillator` 注入异常时，`createMatch()` 的开局提示音仍会打断启动。不要看到同一症状就重复改入口：跟踪到场景创建、HUD显示及一帧实际玩法。
+The old SKYBREAKER package reproduced an unresponsive click-only entry under WebKit native touch; Notebook Breach's entry already includes a touch-release fallback and passes normal touch, but when an exception is injected into `createOscillator`, the opening cue sound from `createMatch()` still interrupts startup. Do not repeatedly modify the entry just because the symptom looks the same: trace through to scene creation, HUD display, and one frame of actual gameplay.
 
-对节点创建、连接、参数更新等音频图边界做隔离；`ready` 只能在音频图完整后置为真。失败后只禁用故障音效实例，清理其节点，不能关闭音乐模块共享的 AudioContext。验证普通音效仍工作，节点故障时仍显示HUD、移动、暂停恢复及重开；后续SFX故障也不得终止主循环。音频故障注入是确定的代码路径证据，不能替代用户设备上的根因确认。
+Isolate audio graph boundaries such as node creation, connection, and parameter updates; `ready` may only be set to true after the audio graph is complete. After a failure, disable only the faulty sound effect instance and clean up its nodes; do not close the AudioContext shared by the music module. Verify that ordinary sound effects still work, and that when nodes fail the HUD, movement, pause/resume, and restart are still displayed; subsequent SFX failures must also not terminate the main loop. Audio fault injection is deterministic code-path evidence and cannot replace root-cause confirmation on user devices.
 
-## 2026-10-17 返修复盘：入口通过不代表功能完整
+## 2026-10-17 rework retrospective: a passing entry does not mean the feature is complete
 
-已验证的路径要分开记录：冷气飞车/破空行动涉及 WebKit 触摸没有兼容 click；纸上破局涉及音效异常、Pointer→Mouse 续接、1500ms 冷却误吞新按下、摇杆原点；雾海回声入口正常，却存在相机漏释放、单鼠标被误认成双指、取消一指后镜头失灵、怀表取消手势误提交。相同审核模板不能推出相同原因。
+Record verified paths separately: Cold Gas Racer / Skybreaker Action involve WebKit touch having no compatible click; Paper Breakthrough involves sound effect exceptions, Pointer→Mouse continuation, a 1500ms cooldown wrongly swallowing a new press, and joystick origin; Mist Sea Echo has a normal entry, but has camera leak, a single mouse misidentified as two fingers, camera failure after canceling one finger, and a pocket-watch cancel gesture committing by mistake. The same review template cannot lead to the same cause.
 
-### 每次转换与返修都执行的验收
+### Verification performed on every transition and rework
 
-1. **最终包的正常首次使用**：新档、无 `qa`/`record` 等跳步参数，从演示进入引导、菜单、首个真实玩法，再走暂停/返回/重开/存档重开。至少一次覆盖首次对白、剧情、教程和其跳过/完成出口。隔离状态夹具可补充，不能替代这一条。
-2. **可见且可触达**：短屏（例如320×568）、常见手机尺寸、软件横屏、自然横屏及有偏移的缩放预览。点击前检查物理边界和 `elementFromPoint`，再原生点按并断言业务状态。Playwright locator 的自动滚动、`force:true`、DOM `.click()` 不能证明首屏按钮可见；需要滚动的面板，实际滚轮/触摸滚动后再验证。进入/关闭等关键出口应留在可见区域。
-3. **连续控制与取消**：真实鼠标、原生触屏、独立事件族和混合链；至少20轮连续操作；漏up、`buttons=0`、丢捕获、失焦、转屏都能恢复。单个鼠标只能有一个联系；新down恢复旧状态，不能被当作第二指缩放。两指转一指（up和cancel都测）后，剩余指可以继续拖动且不得误点。
-4. **取消不等于提交**：共用held处理器必须把正常release与cancel区分。怀表拨盘、滑动确认、拖放等控件，blur/hidden/转屏/lostcapture只清理，不购买、切场景或确认选择；正常释放仍需提交一次。
-5. **功能结果**：逐个列出主要可交互控件，验证实际结果与退出路径。3D调查类检查相机、缩放、物体拾取、时段切换、对白跳过/自然完成、资料页、推理记录、设置、结局及旧档；不为了套模板给无摇杆玩法强加摇杆。锁定、资源不足、碰撞等玩法限制应有反馈，与事件故障区分。
-6. **证据与边界**：保留旧ZIP SHA、旧包失败/新包通过的同条件回归、事件日志及测试夹具说明；打包后再测并核对待上传副本SHA。模拟事件是定向证据，不等于原生触摸；本地WebKit不等于小红书iOS实测；静态审计不等于功能或平台审核通过。
+1. **Normal first use of the final package**: a new save, no `qa`/`record` or other step-skipping parameters, entering from the demo into the guide, menu, and first real gameplay, then going through pause/back/restart/save-restore restart. Cover at least once the first dialogue, story, tutorial, and their skip/complete exits. Isolated state fixtures may supplement this, but cannot replace it.
+2. **Visible and reachable**: short screens (e.g., 320×568), common phone sizes, software landscape, natural landscape, and offset scaled previews. Before tapping, check physical boundaries and `elementFromPoint`, then tap natively and assert business state. Playwright locator auto-scroll, `force:true`, and DOM `.click()` cannot prove that a first-screen button is visible; for panels that require scrolling, actually scroll with the wheel/touch first and then verify. Key exits such as enter/close should remain within the visible area.
+3. **Continuous control and cancellation**: real mouse, native touch screen, independent event families, and mixed chains; at least 20 rounds of continuous operation; missed up, `buttons=0`, lost capture, blur, and screen rotation must all recover. A single mouse may have only one association; a new down restores the old state and must not be treated as a second finger for zooming. After two fingers become one (test both up and cancel), the remaining finger must be able to keep dragging and must not misfire a tap.
+4. **Cancellation is not submission**: a shared held handler must distinguish a normal release from a cancel. For controls such as a pocket-watch dial, slide-to-confirm, and drag-and-drop, blur/hidden/screen rotation/lostcapture only clean up — they must not purchase, switch scenes, or confirm a selection; a normal release still needs to submit exactly once.
+5. **Functional results**: list the main interactive controls one by one and verify the actual results and exit paths. For 3D investigation titles, check the camera, zoom, object picking, time-period switching, dialogue skip/natural completion, profile pages, deduction records, settings, endings, and old save files; do not force a joystick onto joystick-free gameplay just to fit a template. Gameplay restrictions such as locks, insufficient resources, and collisions should have feedback, distinct from event failures.
+6. **Evidence and boundaries**: keep the old ZIP SHA, same-condition regression showing old package failure/new package pass, event logs, and test fixture notes; re-test after packaging and verify the SHA of the copy to be uploaded. Simulated events are targeted evidence and are not equivalent to native touch; local WebKit is not equivalent to RedNote iOS field testing; a static audit is not equivalent to passing functional or platform review.
 
-### 测试自身也要校验
+### The test itself must also be validated
 
-- 使用无跳步参数、真实入口后的业务状态，再下控制断言。原生触摸移动在不支持CDP的环境中若改用鼠标，要明确标注，不能报成触屏拖动通过。
-- 多指夹具逐事件记录 `changedTouches`、`touches`、`pointerId`，核对释放的确实是目标触点。不要凭测试驱动参数名猜语义。
-- 不靠 `.last-child` 猜当前武器，不向转屏事件发送缺少业务必需 `detail` 的假事件。先分清夹具配置错误与产品错误；保留失败及修正原因。
-- 如果首次引导/对白被QA参数跳过，必须新增正常路径回归；如果按钮由自动滚动后点到，必须补短屏可触达测试。旧测试变绿不表示补齐了覆盖范围。
-
-
-## 普通菜单也要防漏触发与重复提交（Hall Pass II，2026-10-17）
-
-入口和摇杆通过后，还要走暂停/继续、重开确认、设置、奖励预览/取消及启动前存档恢复。此例普通按钮只有click；在WebKit原生触摸加touchend阻止兼容click的夹具下，“继续”无响应。该条件复现不等于确认审核员的设备根因。
-
-- 需要兜底时，以同一手势状态处理Pointer/Touch/Mouse释放和click-only，只在正常释放、未拖动且物理命中原按钮时提交。cancel、失焦、滚动、转屏只清理；不要在down和click分别执行业务，也不要用合成click多走一次。
-- 入场守卫与菜单委托必须共享尾手势信息或明确执行顺序，防止入口放行后的兼容mouseup先触发新菜单。不能只拦尾click。下一轮真实按下立即可用，不加全局冷却。
-- 回归完整混合链Pointer→Touch→兼容Mouse→click、重复release、切页后的尾事件及下一次新手势，并在真实浏览器连续20次检查业务计数/开关状态。重入页面不能累积监听。
-- 菜单/表单内不要由游戏输入层抢走Space、方向键；确认框Escape取消后若又冒泡到暂停处理器，会一键取消再恢复，应明确事件边界。
-- 纯Touch夹具需实际阻断浏览器原生Pointer通路，不能只删除window.PointerEvent；在正常URL推进测试帧时，确认不会重复启动生产RAF。
+- Use business state reached through no-skip parameters and the real entry point before making control assertions. If native touch movement falls back to the mouse in an environment that does not support CDP, label it explicitly; do not report it as a passing touch drag.
+- For multi-finger fixtures, record `changedTouches`, `touches`, and `pointerId` event by event and verify that what is released is indeed the target touch point. Do not infer semantics from test driver parameter names.
+- Do not infer the current weapon from `.last-child`, and do not send fake events to the screen rotation event that lack the business-required `detail`. First distinguish fixture configuration errors from product errors; keep the failures and the reasons for the fixes.
+- If the first-run guide/dialogue was skipped by QA parameters, a normal-path regression must be added; if a button was clicked only after auto-scrolling, a short-screen reachability test must be added. Old tests turning green does not mean coverage has been filled in.
 
 
-## 预览事件顺序与旋转滚动（Hall Pass II，2026-10-17）
+## Ordinary menus must also guard against missed triggers and duplicate submissions (Hall Pass II, 2026-10-17)
 
-当前公开模拟器receiver会先派发Touch，再派发Pointer。把“原生浏览器通常Pointer先到”写成唯一去重顺序，会让Touch兜底先创建一个ID，后来的Pointer又取得第二个ID：同一拖动同时成为摇杆和镜头，暂停等动作也可能触发两次。由公开receiver在隔离iframe中复现；它与单独鼠标、单独原生触屏通过并不矛盾。
+After the entry point and joystick pass, also exercise pause/resume, restart confirmation, settings, reward preview/cancel, and save restoration before launch. In this case the ordinary button only had click; under a WebKit native touch fixture with touchend preventing the compatible click, "Continue" was unresponsive. Reproducing under that condition is not the same as confirming the reviewer's device root cause.
 
-- 两个到达顺序都归入同一逻辑手势。若桥已用Touch创建所有者，配对的后到Pointer应沿用该所有者；重复down不能再次选择控制角色。真实的第二根手指仍须独立，不用粗暴屏蔽Touch或所有Pointer来修复。
-- 单独摇杆测试同时断言位置变化和yaw/pitch不变；单独视角测试断言方向变化且移动输入为零。双指组合再检查独立释放。只看角色移动，发现不了镜头串动。
-- 虚拟旋转面板的滚动也需要一次坐标逆变换。宿主可能在派发Touch后按物理dx/dy调用scrollBy；若应用自行处理逻辑轴，应只在该滚动区取消对应默认行为，避免宿主再次滚动。保留普通竖屏、鼠标滚轮、表单和按钮的行为，不全局替换scrollBy。
-- 滚动验收加入带轻微横向/纵向偏移的连续拖动，验证目标轴单调、面板不重建/抢焦点、不会误选按钮，滚完仍能继续/返回；同时测滚轮一次增量只应用一次。
-- 记录所用公开receiver版本/摘要、父容器缩放和实际浏览器输入；本地还原不等于已登录创服平台或真机验收。历史只覆盖Pointer→Touch的测试不算覆盖Touch→Pointer。
+- When a fallback is needed, handle Pointer/Touch/Mouse release and click-only within the same gesture state, and submit only on a normal release, with no drag, and when the physical hit is on the original button. Cancel, blur, scrolling, and screen rotation only clean up; do not run business logic separately on down and click, and do not run it an extra time via a synthetic click.
+- The entry guard and the menu delegation must share trailing gesture information or have an explicit execution order, so that the compatibility mouseup after the entry point is released does not trigger the new menu first. Intercepting only the trailing click is not enough. The next real press must be usable immediately, with no global cooldown.
+- Regress the full mixed chain Pointer→Touch→compatible Mouse→click, repeated release, trailing events after a page switch, and the next new gesture, and check business counters/toggle state over 20 consecutive runs in a real browser. Re-entering the page must not accumulate listeners.
+- Inside menus/forms, the game input layer must not steal Space or arrow keys; if Escape cancels a confirmation dialog and then bubbles up to the pause handler, one key press cancels and then resumes — the event boundary must be made explicit.
+- A pure Touch fixture must actually block the browser's native Pointer path; deleting window.PointerEvent alone is not enough. While advancing test frames on a normal URL, confirm that the production RAF is not started again.
 
-## 统一实现与标准复核（2026-10-17，已完成本地回归）
 
-以[W3C Pointer Events](https://www.w3.org/TR/pointerevents3/)、[原生按钮键盘行为](https://www.w3.org/WAI/ARIA/apg/patterns/button/)和[touch-action](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/touch-action)为基线：普通浏览器优先语义按钮/click、连续控制优先Pointer、菜单优先原生滚动。Pointer与Touch同时存在时的先后次序不能当作平台承诺；小红书不完整事件流是单独的宿主兼容条件。
+## Preview event order and rotation scrolling (Hall Pass II, 2026-10-17)
 
-实现分成四个职责：来源归并 → 触点/角色归属 → 提交或取消 → 坐标转换。此例将演示入口、普通菜单、存档引导和暂停统一到同一个释放状态机，移除入口原来复制的一组监听；持续移动/视角/按住动作继续用各自所有者，不与菜单提交混用。屏幕切换后保留尾手势，但释放仍传给清理逻辑；新按下立即可用。键盘keyup先释放持有状态，再考虑UI或defaultPrevented。
+The current public simulator receiver dispatches Touch first, then Pointer. Writing "native browsers usually deliver Pointer first" as the sole de-duplication order makes the Touch fallback create one ID first, and the later Pointer then take a second ID: the same drag becomes both the joystick and the camera at once, and actions such as pause may also fire twice. Reproduce it with the public receiver in an isolated iframe; this does not contradict the standalone mouse and standalone native touch screen passing.
 
-真实触摸/触笔滚动交给浏览器。此例旋转滚动区的pan-y在Chromium触摸拖动中阻止滚动，改为该区域touch-action:auto后由浏览器产生pointercancel并正常滚动，Touch事件未被preventDefault。鼠标拖动和宿主合成触摸才走逻辑坐标适配并阻止宿主第二次scrollBy。事件isTrusted仅用于区分原生与脚本滚动通路，不作为权限/发奖依据，也不全局拒绝合成click。
+- Both arrival orders are folded into the same logical gesture. If the bridge has already created the owner with Touch, the paired later-arriving Pointer should reuse that owner; a repeated down must not select the control role again. A genuine second finger must still be independent — do not crudely block Touch or all Pointers to fix this.
+- The standalone joystick test asserts that position changes while yaw/pitch stay unchanged; the standalone view test asserts that direction changes while movement input is zero. The two-finger combination additionally checks independent release. Looking only at character movement will not reveal camera drift.
+- Scrolling on the virtual rotation panel also requires one coordinate inverse transform. The host may call scrollBy using physical dx/dy after dispatching Touch; if the app handles logical axes itself, it should cancel the corresponding default behavior only within that scroll region, preventing the host from scrolling again. Preserve normal portrait, mouse wheel, form, and button behavior — do not globally replace scrollBy.
+- Scroll verification adds continuous drags with slight horizontal/vertical offsets, verifying that the target axis is monotonic, the panel is not rebuilt or steals focus, buttons are not accidentally selected, and the user can still continue/go back after scrolling; also test that a single wheel increment is applied exactly once.
+- Record the public receiver version/digest used, parent container scaling, and actual browser input; local reproduction does not equal being logged into the game creation platform or completing physical device verification. Historical coverage of Pointer→Touch tests alone does not count as coverage of Touch→Pointer.
 
-本例20261017.8最终离线包通过212项本地检查：18项提交状态、65项完整菜单、27项输入、80项伙伴/分享取消/存档、12项公开receiver对照、10项旋转鼠标和原生触摸。实际receiver为runtime.d7bfde59ae7bf0ef29df700d7e99d60a04f1bd202bf9ab904f1aabd68fe5a376.js（公开于miniapp-simulator），提取接收器SHA256为24c93a56132dd766ff8ac4a3deaaf8429acac0ea9f6a1c5da79e4cd22160fdba。该结果证明这个适配实例，不是所有游戏/浏览器的通用免测模板；真实平台和设备仍另验。
+## Unified implementation and standards review (2026-10-17, local regression completed)
 
-## 2026-10-25 补充：页面按钮全量可点击性、棋盘点选尾事件、短屏弹窗与平台能力预览兜底
+Using [W3C Pointer Events](https://www.w3.org/TR/pointerevents3/), [native button keyboard behavior](https://www.w3.org/WAI/ARIA/apg/patterns/button/), and [touch-action](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/touch-action) as the baseline: normal browsers prioritize semantic button/click, continuous controls prioritize Pointer, and menus prioritize native scrolling. The ordering when Pointer and Touch coexist cannot be treated as a platform guarantee; RedNote's incomplete event stream is a separate host compatibility condition.
 
-针对审核退回 **「小工具功能缺陷，可能是页面按钮无法点击，重点排查页面功能完整性」**（萌宠闹翻天 `Snout Riot` 20261025.2 复盘），除启动链与摇杆外，普通 DOM 按钮、棋盘点选、选关地图、短屏/横屏模态弹窗及平台能力按钮（排行榜、云备份、关注、分享）必须逐项排查以下 7 类真因：
+The implementation is divided into four responsibilities: source merging → touch-point/role assignment → commit or cancel → coordinate transform. This example unifies the demo entry, normal menu, save guide, and pause into the same release state machine, removing the original set of listeners duplicated at the entry; continuous movement/view/hold actions continue to use their respective owners and are not mixed with menu commits. After a screen switch, the trailing gesture is preserved, but release is still passed to cleanup logic; a new press is immediately usable. Keyboard keyup first releases the held state, then considers UI or defaultPrevented.
 
-1. **普通按钮的 7 种输入模式与移除人工冷却窗**：
-   - 旧版委托点击常见写法：只对 `pointerup (pointerType === 'touch')` 合成点击、把鼠标完全留给原生 `click`，并加 `280ms` 全局节流冷却。
-   - **缺陷**：
-     - 在只派发 `mousedown → mouseup`（无 `click`）或 `pointerdown → pointerup (pointerType: 'mouse')`（无 `click`）的预览器/容器中，所有按钮完全点不动；
-     - 在 `pointerdown (touch) → touchend` 或 `touchstart → pointerup` 交叉序列下，若 press 与 release 只认同一事件族，释放被丢弃；
-     - `280ms` 全局冷却会直接吞掉玩家连续切换关卡、切换榜单周期（总/月/周/日）或连点技能的第二次点击；
-     - `button:active { transform: translateY(1px) }` 或按钮内子元素（`<span>`、`<b>`）会在 `down` 与 `up` 之间改变命中目标。
-   - **修复规范**：
-     - 采用**捕获阶段（capture-phase）统一释放状态机**，同时覆盖 7 种输入流：`mouse`、`touch`、`mouse-only`（无 `click`）、`touch-only`（无 `PointerEvent` 且无 `click`）、`pointer-only`（`pointerType:'mouse'` 且无 `click`）、`pointer-touch`（`pointerdown` → `touchend`）、`touch-pointer`（`touchstart` → `pointerup`）；
-     - 正常释放时记录短期尾事件屏障（吸收随后 450ms 内指向同一按钮的兼容 `mouseup`/`touchend`/`click` 防止双触发），但**不设阻断下一次真实 `down` 的全局冷却窗**；
-     - 全局添加 `button > * { pointer-events: none; }`，移除会导致边缘失手或位移脱靶的 `button:active` 位移变形。
+Real touch/stylus scrolling is left to the browser. In this example, pan-y on the rotation scroll area blocked scrolling during Chromium touch drags; after changing that area to touch-action:auto, the browser generates pointercancel and scrolls normally, and Touch events are not preventDefault'd. Mouse drags and host-composited touch go through logical coordinate adaptation and prevent the host's second scrollBy. The event isTrusted flag is used only to distinguish native from scripted scroll paths — not as a basis for permissions or reward issuance, and synthetic clicks are not globally rejected.
 
-2. **棋盘「两步点选交换」被兼容鼠标尾事件立即取消**：
-   - 三消/棋盘类游戏常同时支持「拖拽相邻格交换」与「先点 A 格选中、再点 B 格交换」。
-   - **缺陷**：当棋盘同时监听 `pointerdown/up`、`touchstart/end` 和 `mousedown/up` 时，一次触屏轻触在 `pointerup`/`touchend` 中完成 `handlePick(A)` 选中，紧接着浏览器派发的兼容 `mousedown → mouseup` 又调用一次 `handlePick(A)`，把刚选中的棋子当场取消选中！表现为“触屏只能拖拽，点选棋子毫无反应”。
-   - **修复规范**：在棋盘的 `pointerdown/up` 与 `touchstart/end` 处理后设置 `450ms` 的 `boardTail` 兼容鼠标屏蔽窗，忽略紧随其后的合成 `mousedown`/`mousemove`/`mouseup`。
+This example's 20261017.8 final offline package passed 212 local checks: 18 commit-state, 65 full-menu, 27 input, 80 companion/share-cancel/save, 12 public receiver cross-check, and 10 rotation-mouse and native-touch items. The actual receiver is runtime.d7bfde59ae7bf0ef29df700d7e99d60a04f1bd202bf9ab904f1aabd68fe5a376.js (published in miniapp-simulator); the extracted receiver SHA256 is 24c93a56132dd766ff8ac4a3deaaf8429acac0ea9f6a1c5da79e4cd22160fdba. This result proves this adaptation instance only — it is not a universal test-exempt template for all games/browsers; the real platform and devices still require separate verification.
 
-3. **演示页（Attract Screen）「轻触开玩」必须全屏可点**：
-   - 当开场自动演示层显示「轻触开玩 / 点击屏幕开始」时，不能只把事件挂在底部按钮上。必须允许点击 `#app` 任意非次级按钮区域（排除关注、排行榜、社交停靠栏、旋转切换按钮）直接进入游戏。
+## 2026-10-25 supplement: full page-button clickability, board piece-selection trailing events, short-screen modal dialogs, and platform capability preview fallback
 
-4. **消除选关地图与排行榜中的 `disabled` 死按钮陷阱**：
-   - **选关地图**：新档默认只解锁第 1 关时，如果地图上第 2–20 关全部渲染为 `disabled`，审核员打开地图看到满屏灰锁点不动，极易判为「页面按钮无法点击」；第 1 章的 `<` 上一章按钮若设为 `disabled` 同样像死按钮。应支持章节首尾循环切换（`<` / `>` 永不禁用），并允许点击任意关卡节点直接进入试玩/挑战。
-   - **「查看排行」入口、首页「关注创作者」、暂停页「云端备份」、结算页「发笔记/存相册」**：在未注入 9.51+ 原生白名单的审核预览环境或 0 分新档下，**严禁将这些按钮设为 `disabled` 或点击无响应**（详见 [小红书平台能力与预览兜底指南](../../paean-convert-to-rednote/reference/xhs-platform-apis.md)）。
+In response to the review rejection — **"Mini-tool functional defect; possibly page buttons cannot be clicked; focus on investigating page functionality completeness"** (Pet Frenzy `Snout Riot` 20261025.2 retrospective), in addition to the startup chain and joystick, normal DOM buttons, board piece selection, level-select map, short-screen/landscape modal dialogs, and platform capability buttons (leaderboard, cloud backup, follow, share) must each be investigated against the following 7 root-cause categories:
 
-5. **短屏（`320×568`）与横屏（`844×390`、虚拟横屏）模态弹窗按钮 100% 首屏可见**：
-   - **缺陷**：排行榜弹窗、分享发笔记预览弹窗、暂停菜单在 `320×568` 短屏或 `844×390` 横屏下内容过高，导致底部的排行页返回键、`#confirmPostNote`、`#savePosterAlbum` 被挤出 `.panel` 可视区（`rect.bottom > viewport.height`），不滚动就点不到。
-   - **修复规范**：
-     - 分享预览弹窗采用「左侧缩略海报 + 右侧文案输入框」紧凑并排布局（`.share-preview-wrap`）；
-     - 排行榜列表 `#ranking` 设定紧凑 `max-height` 独立内滚，确保顶部分榜/周期 Tab 与底部的「返回」按钮 100% 留在首屏视口内；
-     - 暂停菜单 `.menu-links` 改为 2 列（横屏 3 列）CSS Grid 紧凑网格（同时避免 `flex-wrap: wrap` + `gap` 触发 Chrome 61 基线告警）。
+1. **7 input modes for normal buttons and removal of the artificial cooldown window**:
+   - Common legacy delegated-click pattern: only synthesize clicks for `pointerup (pointerType === 'touch')`, leave the mouse entirely to native `click`, and add a `280ms` global throttle cooldown.
+   - **Defects**:
+     - In previewers/containers that dispatch only `mousedown → mouseup` (without `click`) or only `pointerdown → pointerup (pointerType: 'mouse')` (without `click`), all buttons are completely unclickable;
+     - Under `pointerdown (touch) → touchend` or `touchstart → pointerup` cross-sequences, if press and release only recognize the same event family, the release is discarded;
+     - The `280ms` global cooldown directly swallows the player's second click when rapidly switching levels, switching leaderboard periods (all-time/monthly/weekly/daily), or rapid-firing skills;
+     - `button:active { transform: translateY(1px) }` or child elements inside the button (`<span>`, `<b>`) will change the hit target between `down` and `up`.
+   - **Fix specification**:
+     - Adopt a **capture-phase unified release state machine**, covering 7 input streams at the same time: `mouse`, `touch`, `mouse-only` (without `click`), `touch-only` (without `PointerEvent` and without `click`), `pointer-only` (with `pointerType:'mouse'` and without `click`), `pointer-touch` (`pointerdown` → `touchend`), `touch-pointer` (`touchstart` → `pointerup`);
+     - On a normal release, record a short-term trailing-event barrier (absorbing compatible `mouseup`/`touchend`/`click` events pointing to the same button within the following 450 ms to prevent double triggering), but **do not set a global cooldown window that blocks the next real `down`**;
+     - Add `button > * { pointer-events: none; }` globally, and remove `button:active` displacement deformation, which causes edge misses or displacement-induced off-target taps.
 
-6. **JS 读取安全区 CSS 变量 `calc(...)` 返回 `NaN` 的陷阱**：
-   - 当 `--top` / `--bottom` 定义为 `calc(var(--xhs-safe-top, 0px) + 50px)` 时，在 JS 中执行 `parseFloat(getComputedStyle(app).getPropertyValue('--top'))` 会得到 `NaN`（因为 `parseFloat("calc(...)")` 为 `NaN`）！
-   - **修复规范**：读取由浏览器计算好像素值的属性，如 `parseFloat(getComputedStyle(app).paddingTop)` 与 `parseFloat(getComputedStyle(app).paddingBottom)`。
+2. **The board's "two-step tap-to-swap" is immediately cancelled by the compatible mouse trailing event**:
+   - Match-3 / board games often support both "drag adjacent cells to swap" and "tap cell A to select it first, then tap cell B to swap".
+   - **Defect**: When the board listens to `pointerdown/up`, `touchstart/end` and `mousedown/up` at the same time, a single touchscreen tap completes `handlePick(A)` selection in `pointerup`/`touchend`, and then the compatible `mousedown → mouseup` dispatched by the browser immediately calls `handlePick(A)` again, cancelling the just-selected piece on the spot! The symptom is "on touchscreens you can only drag; tapping a piece gives no response at all".
+   - **Fix specification**: After the board handles `pointerdown/up` and `touchstart/end`, set a `boardTail` compatible-mouse blocking window for `450ms`, ignoring the synthesized `mousedown`/`mousemove`/`mouseup` that immediately follow.
 
-7. **虚拟横屏（`virtual-landscape.js`）的作用域与媒体查询陷阱**：
-   - 若 `orientationStage` 只包裹 `#app` 而把 `#overlay`（模态弹窗）和 `#toast` 留在外面，切换到虚拟横屏时弹窗依然是竖屏且失去旋转后的 `--xhs-safe-*` 变量；应配置 `orientationStage: "wrap"`（将 `#app`、`#overlay`、`#toast` 一并包裹进 `[data-xhs-orientation-root]`），并将 `[data-xhs-orientation-root]` 加入 CSS 变量根选择器。
-   - `virtual-landscape.js` 通过匹配 `orientation: landscape` 规则在软件横屏下注入样式，**不会**激活 `@media (min-aspect-ratio: 11/10)`；因此横屏布局规则必须统一使用 `@media (orientation: landscape)`。
+3. **The demo page (Attract Screen) "Tap to play" must be tappable across the full screen**:
+   - When the opening auto-demo layer shows "Tap to play / Click the screen to start", the event must not be attached only to the button at the bottom. Tapping any non-secondary-button area of `#app` (excluding follow, leaderboard, social dock, and rotate-toggle buttons) must be allowed to enter the game directly.
 
-## 2026-10-29 补充：真实人手 80–250ms 按压双触发、触屏切层点穿、面板入场缩放动画脱靶与 3D 延迟启动（课堂时刻 `Kirin Hill High` v1.0.4 过审复盘）
+4. **Eliminate `disabled` dead-button traps in the level-select map and the leaderboard**:
+   - **Level-select map**: When a new save unlocks only level 1 by default, if levels 2–20 on the map are all rendered as `disabled`, a reviewer opening the map sees a screen full of greyed-out locked dots that cannot be tapped, which is easily judged as "page buttons cannot be clicked"; the `<` previous-chapter button of chapter 1, if set to `disabled`, likewise looks like a dead button. Support cyclic switching at the start and end of a chapter (`<` / `>` are never disabled), and allow tapping any level node to enter the trial/challenge directly.
+   - **"View leaderboard" entry, "Follow creator" on the home page, "Cloud backup" on the pause page, "Post a note / Save to album" on the results page**: in a review preview environment without the 9.51+ native whitelist injected, or with a 0-point new save, it is **strictly forbidden to set these buttons to `disabled` or leave them unresponsive on click** (see [RedNote platform capabilities and preview fallback guide](../../paean-convert-to-rednote/reference/xhs-platform-apis.md)).
 
-在《课堂时刻》（`Kirin Hill High`，`appId: 6ae31cb48bac1100156e489d`）提审中，`1.0.1`–`1.0.3` 连续因 **「小工具功能缺陷，可能是页面按钮无法点击，重点排查页面功能完整性」** 被驳回，而早期合成瞬时派发测试全部显示“0 报错通过”。通过改用 Playwright 原生 `page.touchscreen.tap(x, y)`、`page.mouse.down() -> wait(120ms) -> page.mouse.up()` 模拟真实人手按压时长、以及注入官方模拟器桥 `official-input-bridge.js` 做交叉复现，定位并修复了以下 6 个导致真机与 Web 模拟器失灵的根因（修复后 `1.0.4` 一次过审）：
+5. **Modal dialog buttons must be 100% visible in the first screen on short screens (`320×568`) and in landscape (`844×390`, virtual landscape)**:
+   - **Defect**: The leaderboard dialog, the share/post-note preview dialog, and the pause menu have content that is too tall on `320×568` short screens or `844×390` landscape, causing the leaderboard page's back key, `#confirmPostNote`, and `#savePosterAlbum` at the bottom to be pushed out of the `.panel` visible area (`rect.bottom > viewport.height`), so they cannot be tapped without scrolling.
+   - **Fix specification**:
+     - The share preview dialog uses a compact side-by-side layout of "thumbnail poster on the left + copy input box on the right" (`.share-preview-wrap`);
+     - The leaderboard list `#ranking` is set with a compact `max-height` independent inner scroll, ensuring the top branch-board/period tabs and the "Back" button at the bottom stay 100% within the first-screen viewport;
+     - Change the pause menu `.menu-links` to a 2-column (3-column in landscape) compact CSS Grid (also avoids the Chrome 61 baseline warning triggered by `flex-wrap: wrap` + `gap`).
 
-1. **真实人手按压时长（`80–250ms`）与慢回调导致的单次点击双触发（Double-Fire）**：
-   - **缺陷 1（短超时重置手势）**：若按钮去重逻辑在 `begin()` 中写了 `if (!activeGesture || now - lastDownTime > 65) { activeGesture = true; firedInGesture = false; }`，合成测试在 `0ms` 内同步派发 `down -> up` 不会暴露问题；但**真实人手或审核脚本按住按钮 `100–200ms` 后松开**时，`touchend`/`pointerup` 先触发一次回调（#1），紧接着浏览器或模拟器桥补发的兼容 `mousedown -> mouseup -> click` 因 `now - lastDownTime > 65` 被当成“全新手势”再次激活，若跨族幽灵点击判定写了 `lastTouchGhost.el !== el`（只拦截点到其它元素，不拦截同一元素），同一次点击会触发第二次回调（#2）！对于切换类按钮（暂停/继续、打开/关闭弹窗、音效开关），连触发两次等于状态瞬间弹回原样，表现为“按钮点了没反应”。
-   - **缺陷 2（回调耗时超过抑制窗）**：若在执行 `handler(e)` **之前**记录 `suppressClickUntil = performance.now() + 80`，当 `handler(e)` 同步执行重逻辑（如生成 720×960 分享海报 Canvas 或重建 3D 场景耗时 `90–150ms`）时，`handler(e)` 返回时 `suppressClickUntil` 已过期，排队的原生 `click` 立即穿透并二次执行 `handler(e)`！
-   - **修复规范（单手势完整生命周期 `pressed` / `completed`）**：
-     - 同一物理按压周期内到达的 `pointerdown`、`touchstart`、`mousedown` 无论按住多久（`0ms` 至 `2000ms+`）全部归并到同一个 `pressed` 对象，绝不因 `> 65ms` 重置；
-     - 第一个有效释放事件（`pointerup` / `touchend` / `mouseup`）消费 `pressed`，在 `handler(e)` 执行**前后双时间戳**记录 `completed`（`time: after`, `startedAt: before`），精确吸收同一次手势尾随的 `mouseup` 和 `click`（`completed.clickConsumed = true` 或触摸后 `600ms` 内的合成 `mouseup`/`click`）；
-     - 下一轮真实 `pointerdown` / `touchstart` / `mousedown` 到来时立即开启新 `pressed`，保持 **0ms 人工冷却**，连点不丢帧。
+6. **The pitfall of JS reading the safe-area CSS variable `calc(...)` returning `NaN`**:
+   - When `--top` / `--bottom` are defined as `calc(var(--xhs-safe-top, 0px) + 50px)`, executing `parseFloat(getComputedStyle(app).getPropertyValue('--top'))` in JS yields `NaN` (because `parseFloat("calc(...)")` is `NaN`)!
+   - **Fix specification**: read properties whose values the browser has already computed into pixel values, such as `parseFloat(getComputedStyle(app).paddingTop)` and `parseFloat(getComputedStyle(app).paddingBottom)`.
 
-2. **触屏打开/关闭浮层时的兼容尾事件点穿（Touch Tap Bleed-Through）**：
-   - **缺陷**：在移动触摸链 `pointerdown -> touchstart -> pointerup -> touchend -> click` 中，当点击顶部栏按钮（如 `#btn-top-share`）在 `pointerup` 阶段立即打开 `#share-modal` 并隐藏顶部栏（`display: none`）时，同一指尖的 `touchend` 和兼容 `click` 尚未派发。随后到达的兼容 `click` 落在同一坐标 `(x, y)` 上，此时该坐标最顶层元素已变成刚展开的 `.modal-wrap` 遮罩层，直接触发遮罩层的 `click` 关闭逻辑——**弹窗刚打开 5ms 就被自己的尾随 `click` 关掉**！同理，在吸引页关闭弹窗时，`pointerup` 隐藏弹窗后，尾随 `click` 穿透到下方的 `canvas#view`，导致关闭弹窗瞬间误开局。
-   - **修复规范（三层防点穿）**：
-     - 在按钮 `touchend`（`{ passive: false }`）上调用 `e.preventDefault()`，既阻止移动浏览器生成兼容性鼠标/`click` 事件，又让小红书官方模拟器桥 `official-input-bridge.js` 将 `suppressSyntheticClick` 置为 `true`；
-     - 安装窗口级捕获阶段守卫（`window.addEventListener('mousedown'|'mouseup'|'click', ..., true)`），在任何 UI 按钮通过 `touch` 触发后的 `450ms` 内，若合成 `mouse`/`click` 事件落在原坐标附近（`< 42px`）或目标元素已改变（`e.target !== lastButtonTap.el`），直接在捕获阶段 `preventDefault() + stopImmediatePropagation()` 吸收；
-     - 模态框遮罩关闭必须使用 `{ onlySelf: true }`（要求 `down` 与 `up` 的 `e.target` 均直接为 `.modal-wrap` 本身），且吸引页画布开局必须校验 `down` 起点直接落在 `canvas` 上且 `!wasRecentButtonTap(450)`。
+7. **Scope and media-query pitfalls of virtual landscape (`virtual-landscape.js`)**:
+   - If `orientationStage` only wraps `#app` while leaving `#overlay` (modal popups) and `#toast` outside, then when switching to virtual landscape the popups remain in portrait and lose the rotated `--xhs-safe-*` variables; you should configure `orientationStage: "wrap"` (wrapping `#app`, `#overlay`, and `#toast` together inside `[data-xhs-orientation-root]`) and add `[data-xhs-orientation-root]` to the CSS variable root selector.
+   - `virtual-landscape.js` injects styles under software landscape by matching the `orientation: landscape` rule, but **does not** activate `@media (min-aspect-ratio: 11/10)`; therefore landscape layout rules must uniformly use `@media (orientation: landscape)`.
 
-3. **面板入场缩放动画（`transform: scale(0.6) -> scale(1)`）导致快速点击脱靶**：
-   - **缺陷**：若弹窗面板 `.panel` 设置了 `animation: pop .22s`（`from { transform: scale(.6); opacity: 0; }`），在打开弹窗后的前 `220ms` 内，面板四角的按钮（如右上角关闭键 `#btn-share-close`、底部开始键 `#btn-roles-start`）的实际视觉与命中包围盒（`getBoundingClientRect` / `elementFromPoint`）会向屏幕中心偏移 `30–60px`。审核脚本或高频点击玩家在打开面板后立即点击按钮正常坐标时，会直接点空到背景遮罩上！同理，`.act.down { transform: translateY(4px) scale(.97) }` 会在按下瞬间把按钮边缘移出指尖。
-   - **修复规范**：移除所有交互面板与按钮的缩放/位移入场动画（`animation: pop`）及按下位移变形（改用 `filter: brightness(.92)` 表达按压态），确保弹窗打开 `t = 0ms` 起所有按钮几何位置 100% 稳定。
+## 2026-10-29 addendum: real-hand 80–250ms press double-trigger, touch tap bleed-through when switching layers, panel entrance scale-animation misses, and 3D delayed startup (Class Moment `Kirin Hill High` v1.0.4 review-submission retrospective)
 
-4. **长按动作键（`#btn-hold`）松手后的尾随 `click` 二次触发**：
-   - **缺陷**：长按交互键同时监听了 `pointerdown`/`touchstart`/`mousedown`（启动按住动作）与兜底 `click`（短按脉冲）。当玩家按住 `> 80ms`（或按住 `>= 550ms` 完成动作后松手归零 `holdPulseT = 0`）时，松手瞬间浏览器派发的原生 `click` 再次触发 `click` 监听器，导致刚松手停止的动作又额外触发一次 `0.85s` 脉冲！
-   - **修复规范**：在 `startHold` / `endHold` 中维护 `suppressHoldClickUntil = performance.now() + 600`，凡已走过 `down -> up` 按住生命周期的手势，其尾随 `click` 一律忽略。
+During the review submission of Class Moment (`Kirin Hill High`, `appId: <work-id>`), `1.0.1`–`1.0.3` were repeatedly rejected for **"mini-tool functional defect, possibly page buttons not clickable; focus on verifying page functionality completeness"**, while all early synthetic instantaneous-dispatch tests showed "0 errors, passed". By switching to Playwright's native `page.touchscreen.tap(x, y)` and `page.mouse.down() -> wait(120ms) -> page.mouse.up()` to simulate real-hand press durations, and injecting the official simulator bridge `official-input-bridge.js` for cross-reproduction, we located and fixed the following 6 root causes that made the physical device and the Web simulator behave differently (after the fixes, `1.0.4` passed review in one go):
 
-5. **官方模拟器桥（`official-input-bridge.js`）`touchstart -> pointerdown` 逆序双槽冲突**：
-   - **缺陷**：小红书 Web 模拟器桥先派发 `touchstart`，再派发 `pointerdown (pointerType: 'touch')`。若画布/摇杆去重只写了“已存在 `pointer` 则忽略 `touch`”，则先到的 `touchstart` 会占用摇杆槽 `this.stick`（`t_0`），`0.1ms` 后到达的同指 `pointerdown` 会落入 `else if (!this.look)` 抢占视角槽 `this.look`（`p_1`），导致单指拖动摇杆时视角乱转、松手残留僵尸触点。
-   - **修复规范**：在 `Input.down` / `move` / `up` 中实现 `touch` ↔ `pointer` **双向配对归并**（`180ms` 内距离 `< 42px` 的异族同指事件共享同一个逻辑槽位，并在任一事件族 `up` 时同步清理配对槽位）。
+1. **Real-hand press duration (`80–250ms`) and single-click double-fire caused by slow callbacks (Double-Fire)**:
+   - **Defect 1 (short-timeout gesture reset)**: if the button's deduplication logic writes `if (!activeGesture || now - lastDownTime > 65) { activeGesture = true; firedInGesture = false; }` inside `begin()`, synthetic tests that synchronously dispatch `down -> up` within `0ms` will not expose the problem; but when **a real hand or a review script holds the button for `100–200ms` and then releases it**, `touchend`/`pointerup` fire the callback once first (#1), and then the compatibility `mousedown -> mouseup -> click` re-sent by the browser or the simulator bridge is treated as a "brand-new gesture" and activates again because `now - lastDownTime > 65`; if the cross-family ghost-click check is written as `lastTouchGhost.el !== el` (it only blocks clicks landing on other elements, not the same element), the same click triggers a second callback (#2)! For toggle-type buttons (pause/resume, open/close popup, sound on/off), firing twice in a row means the state instantly snaps back to its original value, which appears as "clicking the button does nothing".
+   - **Defect 2 (callback duration exceeds the suppression window)**: if `suppressClickUntil = performance.now() + 80` is recorded **before** executing `handler(e)`, then when `handler(e)` synchronously runs heavy logic (e.g., generating a 720×960 share-poster Canvas or rebuilding the 3D scene, taking `90–150ms`), by the time `handler(e)` returns `suppressClickUntil` has already expired, and the queued native `click` immediately bleeds through and executes `handler(e)` a second time!
+   - **Fix specification (complete single-gesture lifecycle `pressed` / `completed`)**:
+     - All `pointerdown`, `touchstart`, and `mousedown` arriving within the same physical press cycle are merged into the same `pressed` object no matter how long the press lasts (from `0ms` to `2000ms+`), and are never reset because of `> 65ms`;
+     - The first valid release event (`pointerup` / `touchend` / `mouseup`) consumes `pressed`, and `completed` is recorded with **dual timestamps before and after** executing `handler(e)` (`time: after`, `startedAt: before`), precisely absorbing the `mouseup` and `click` trailing the same gesture (a synthetic `mouseup`/`click` within `completed.clickConsumed = true` or `600ms` after touch);
+     - When the next round of real `pointerdown` / `touchstart` / `mousedown` arrives, immediately open a new `pressed`, keeping a **0ms manual cooldown** so rapid taps never drop frames.
 
-6. **小屏（`320×568`）单行布局与 3D 场景延迟到 `window.load` 后启动**：
-   - **缺陷**：`grid-template-columns: repeat(auto-fit, minmax(72px, 1fr))` 在 `320×568` 小屏上会折成 2 行撑爆面板高度；同时若在模块加载期同步构建大型 3D 场景并立刻启动 `requestAnimationFrame` 渲染循环，会在 SwiftShader 软件 WebGL 下吃满主线程，导致 `page.goto` 的 `load` 事件延迟 `9.8s` 才完成（触发 `check-pointer-parity.mjs` 90s 超时并阻塞首屏输入响应）。
-   - **修复规范**：固定网格列数（`repeat(4, minmax(0, 1fr))`）配合紧凑内滚；同步注册 `window.__game` 与全部 `ui.on*` 按钮回调（确保 `DOMContentLoaded` 0ms 可点），仅将重度 3D 场景网格构建与 `requestAnimationFrame` 循环推迟到 `window.addEventListener('load', () => setTimeout(..., 0))` 执行，并在检测到软件渲染器（`SwiftShader` / `llvmpipe` / `ANGLE`）时将 `devicePixelRatio` 限制为 `1`、帧间隔控制在 `33–42ms`，使 `window.load` 在 `< 100ms` 内完成。
+2. **Compatibility trailing-event bleed-through when opening/closing overlays on touchscreens (Touch Tap Bleed-Through)**:
+   - **Defect**: in the mobile touch chain `pointerdown -> touchstart -> pointerup -> touchend -> click`, when tapping a top-bar button (e.g., `#btn-top-share`) immediately opens `#share-modal` at the `pointerup` stage and hides the top bar (`display: none`), the `touchend` and the compatibility `click` from the same fingertip have not yet been dispatched. The compatibility `click` that arrives afterwards lands on the same coordinates `(x, y)`, where the topmost element is now the just-expanded `.modal-wrap` mask layer, directly triggering the mask layer's `click` close logic — **the popup is closed by its own trailing `click` just 5ms after opening**! Likewise, when closing a popup on the attract page, after `pointerup` hides the popup, the trailing `click` bleeds through to the `canvas#view` underneath, causing an accidental game start at the moment the popup closes.
+   - **Fix specification (three-layer tap-through prevention)**:
+     - Calling `e.preventDefault()` on the button `touchend` (`{ passive: false }`) both prevents mobile browsers from generating compatibility mouse/`click` events and makes the RedNote official simulator bridge `official-input-bridge.js` set `suppressSyntheticClick` to `true`;
+     - Install a window-level capture-phase guard (`window.addEventListener('mousedown'|'mouseup'|'click', ..., true)`): within `450ms` after any UI button is triggered via `touch`, if a synthesized `mouse`/`click` event lands near the original coordinates (`< 42px`) or the target element has changed (`e.target !== lastButtonTap.el`), absorb it directly in the capture phase with `preventDefault() + stopImmediatePropagation()`;
+     - Modal overlay dismissal must use `{ onlySelf: true }` (requiring that the `e.target` of both `down` and `up` be the `.modal-wrap` element itself), and the attract-page canvas must verify at start that the `down` origin lands directly on `canvas` and that `!wasRecentButtonTap(450)`.
 
-## 2026-10-30 补充：真机容器桥挂起防假死、首屏 0ms 同步绑定、窗口捕获守卫边界与紧凑视口安全区（巡房夜鉴 `Room Check` v1.0.6 过审复盘）
+3. **Panel entrance scale animation (`transform: scale(0.6) -> scale(1)`) causes fast taps to miss**:
+   - **Defect**: If the popup panel `.panel` sets `animation: pop .22s` (`from { transform: scale(.6); opacity: 0; }`), then within the first `220ms` after the popup opens, the actual visual and hit bounding boxes (`getBoundingClientRect` / `elementFromPoint`) of the buttons at the four corners of the panel (such as the top-right close button `#btn-share-close` and the bottom start button `#btn-roles-start`) shift `30–60px` toward the screen center. When a review script or a high-frequency-tapping player clicks a button at its normal coordinates immediately after the panel opens, the tap lands on the background overlay instead! Likewise, `.act.down { transform: translateY(4px) scale(.97) }` moves the button edge away from the fingertip at the moment of press.
+   - **Fix specification**: Remove all scale/translate entrance animations (`animation: pop`) and press-displacement deformations on interactive panels and buttons (use `filter: brightness(.92)` to express the pressed state instead), ensuring that all button geometry is 100% stable from `t = 0ms` after the popup opens.
 
-在《巡房夜鉴》（`Room Check`，`appId: 6ae31c5c585cfd0015cbbad0`）提审中，`1.0.5` 虽通过了本地无 `window.xhs` 的 Playwright 测试，但在小红书真机审核容器内仍报 **「小工具功能缺陷，可能是页面按钮无法点击，重点排查页面功能完整性」**。`1.0.6` 针对真机容器与本地浏览器的环境差异完成了以下 6 项关键修复并顺利过审：
+4. **Trailing `click` double-trigger after releasing the long-press action key (`#btn-hold`)**:
+   - **Defect**: The long-press interaction key listens to both `pointerdown`/`touchstart`/`mousedown` (to start the hold action) and the fallback `click` (short-press pulse). When the player holds `> 80ms` (or holds `>= 550ms` to complete the action and then releases, resetting `holdPulseT = 0` to zero), the native `click` event dispatched by the browser at the moment of release triggers the `click` listener again, causing the action that just stopped on release to fire an extra `0.85s` pulse!
+   - **Fix specification**: Maintain `suppressHoldClickUntil = performance.now() + 600` inside `startHold` / `endHold`; any gesture that has already gone through the `down -> up` hold lifecycle must have its trailing `click` ignored unconditionally.
 
-1. **真机容器 `window.xhs.miniTool` 异步回调挂起导致的 `6.5s–19.5s` 按钮假死（`0ms` 乐观更新 + `<= 450ms` 短超时）**：
-   - **根因**：本地浏览器中 `window.xhs` 为 `undefined`，`hasXhsApi()` 在 `0ms` 直接返回本地兜底；但在小红书真机审核容器中 `window.xhs.miniTool` 各方法均存在，而在审核沙箱或未授权白名单下调用 `followAuthor`、`getRankList`、`getMyRank`、`submitScore`、`writeTempFile`、`postNote`、`queryCloudStorage`、`addCloudStorage` 可能**永不触发 `success`/`fail` 回调**。若 `callXhs()` 超时设为 `6500ms` 且串行 `await` 2–3 个调用后才更新 UI，真机点击关注会假死 `6.5s`、打开排行榜会空白卡死 `13s`、提交成绩会卡死 `19.5s`、分享/云备份会卡死 `13s`。
-   - **修复规范**：
-     - 所有平台能力按钮必须在 **`t = 0ms` 同步更新本地状态与 DOM**（如 `openRankModal` 打开即显示本机成绩，自动提交待同步成绩并刷新榜单和本人名次，点击 `#btn-top-follow` 立即变更为已关注状态）；
-     - 将 `callXhs(name, opts, timeoutMs = 450)` 超时上限严格限制在 **`260–450ms`**，消除串行桥接调用；
-     - 在 `verify-all.mjs` 中新增 **Hanging `window.xhs.miniTool` Mock 测试**（所有方法均为 `() => {}` 永不回调），断言所有按钮在 `0ms` 更新 DOM 并在 `< 650ms` 内完成 Toast 反馈。
+5. **Official simulator bridge (`official-input-bridge.js`) `touchstart -> pointerdown` reverse-order dual-slot conflict**:
+   - **Defect**: The RedNote web simulator bridge dispatches `touchstart` first, then `pointerdown (pointerType: 'touch')`. If the canvas/joystick deduplication only implements "ignore `touch` if `pointer` already exists", the `touchstart` that arrives first occupies joystick slot `this.stick` (`t_0`), and the same-finger `pointerdown` from `0.1ms` that arrives later falls into `else if (!this.look)` and seizes view slot `this.look` (`p_1`), causing the view to spin erratically while dragging the joystick with one finger and leaving zombie touch points after release.
+   - **Fix specification**: Implement `touch` ↔ `pointer` **bidirectional pairing merge** in `Input.down` / `move` / `up` (same-finger events of different families within distance `< 42px` of `180ms` share the same logical slot, and the paired slot is cleaned up synchronously when either event family `up`).
 
-2. **首屏 `window.load` 前 `ui.*` 回调为空导致的早点击丢弃与 `enterAttract()` 重置弹窗**：
-   - **根因**：若在模块顶层绑定 DOM 按钮 `bindTapButton(el, () => ui[key] && ui[key]())`，却将初始化 `ui[key]` 的 `boot()` 整体推迟到 `window.load` 后执行，则在 `DOMContentLoaded` 到 `boot()` 完成前，首屏可见按钮的 `ui[key]` 为 `undefined`，早点击被静默丢弃；且 `boot()` 末尾调用 `enterAttract() -> hud.hideAll()` 会把用户早期打开的弹窗强行关掉。
-   - **修复规范**：**同步执行 `boot()`**，使 `window.__game`、`game.state = 'attract'` 与全部 `ui.on*` 处理器在 `t = 0ms` 立即就绪；**仅将耗时的 3D 吸引页网格构建 `initAttractRoom()` 与 `requestAnimationFrame(frame)` 推迟到 `window.load` 后**，且在 `window.load` 回调中绝不调用 `hud.hideAll()` 覆盖用户已打开的弹窗或已开始的局内状态。
+6. **Small screen (`320×568`) single-row layout and 3D scene deferred until after `window.load`**:
+   - **Defect**: `grid-template-columns: repeat(auto-fit, minmax(72px, 1fr))` wraps into 2 rows on `320×568` small screens and overflows the panel height; meanwhile, if a large 3D scene is built synchronously during module loading and the `requestAnimationFrame` render loop is started immediately, it saturates the main thread under SwiftShader software WebGL, causing the `load` of `page.goto` to complete only after `9.8s` (triggering the `check-pointer-parity.mjs` 90s timeout and blocking first-screen input responsiveness).
+   - **Fix specification**: Fix the grid column count (`repeat(4, minmax(0, 1fr))`) combined with compact inner scrolling; register `window.__game` and all `ui.on*` button callbacks synchronously (ensuring `DOMContentLoaded` is tappable at 0ms), and defer only the heavy 3D scene mesh construction and the `requestAnimationFrame` loop to `window.addEventListener('load', () => setTimeout(..., 0))`; when a software renderer is detected (`SwiftShader` / `llvmpipe` / `ANGLE`), limit `devicePixelRatio` to `1` and keep the frame interval at `33–42ms`, so that `window.load` completes within `< 100ms`.
 
-3. **移除首屏入口按钮的无限 CSS 动画（`animation: pulse ... infinite`）**：
-   - **根因**：`#attract .cue-btn` 上的 `animation: pulse 2.4s ease-in-out infinite` 会导致自动化审核探针调用 `page.click()` 时因等待元素动画稳定而超时失败。
-   - **修复规范**：禁止在主入口及核心交互按钮上使用 `infinite` CSS 动画。
+## 2026-10-30 addendum: Preventing physical-device container bridge hangs from appearing as freezes, 0ms synchronous first-screen binding, window capture guard boundaries, and compact viewport safe areas (Patrol Night Watch `Room Check` v1.0.6 review-pass retrospective)
 
-4. **窗口级捕获守卫 `installGlobalTouchTailGuard` 的同元素/跨元素职责边界**：
-   - **根因**：若 `window` 捕获阶段的 `absorbBleedingMouse` 无条件拦截 `lastButtonTap.x/y` 附近的所有 `mousedown`/`mouseup`/`click`（包括落在同一按钮 `lastButtonTap.el` 上的事件），不仅会使按钮自身的 `completed.clickAbsorbed` 无法置位，还会在无标记消耗的情况下吞掉紧随其后的 `mouse-only` 或编程 `.click()`。
-   - **修复规范**：
-     - 当事件落在**同一个按钮**（`e.target === lastButtonTap.el || lastButtonTap.el.contains(e.target)`）时，捕获守卫直接放行，由按钮自身的单手势状态机通过单次布尔位（`mouseDownAbsorbed`、`mouseUpAbsorbed`、`clickAbsorbed`）精确吸收 1 次兼容尾事件；
-     - 捕获守卫**仅在事件落在不同元素**（`e.target !== lastButtonTap.el`，如按钮隐藏后露出的 `.panel-wrap` 遮罩或底层 `canvas`）且位于原坐标 `< 42px` 内时，按单次布尔位吸收 `mousedown`/`mouseup`/`click`；
-     - 对 `!e.isTrusted && !e.clientX && !e.clientY && !e.detail` 的零坐标编程调用 `.click()` 直接视为新点击放行。
+During the review submission of "Patrol Night Watch" (`Room Check`, `appId: <work-id>`), although `1.0.5` passed local Playwright tests without `window.xhs`, the RedNote physical-device review container still reported **"mini-tool functional defect; possibly page buttons cannot be clicked; focus on investigating page functionality completeness"**. `1.0.6` completed the following 6 key fixes for the environment differences between the physical-device container and local browsers, and passed review successfully:
 
-5. **紧凑视口媒体查询必须保留 `.panel-wrap` 的安全区 `padding`**：
-   - **根因**：在 `@media (max-height: 680px)` 或 `@media (max-height: 440px)` 中将 `.panel-wrap` 的 `padding: var(--top) 16px var(--bottom)` 覆盖为 `padding: 6px 8px` / `4px 10px`，会导致高弹窗在竖屏顶部（`48px`）和虚拟横屏左侧（`86px`）侵入宿主返回键与胶囊热区。
-   - **修复规范**：所有媒体查询下 `.panel-wrap` 必须保持 `padding: var(--top) var(--right) 6px var(--left)` 与 `grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr)`，配合 `.panel { max-height: 100%; }`。
+1. **Physical-device container `window.xhs.miniTool` async callback hang causing `6.5s–19.5s` button freeze (`0ms` optimistic update + `<= 450ms` short timeout)**:
+   - **Root cause**: In a local browser `window.xhs` is `undefined`, and `hasXhsApi()` returns the local fallback directly at `0ms`; but in the RedNote physical-device review container `window.xhs.miniTool` all methods exist, while under the review sandbox or an unauthorized whitelist, calling `followAuthor`, `getRankList`, `getMyRank`, `submitScore`, `writeTempFile`, `postNote`, `queryCloudStorage`, `addCloudStorage` may **never fire the `success`/`fail` callback**. If `callXhs()` timeout is set to `6500ms` and the UI is updated only after serially `await` 2–3 calls, then on a physical device tapping follow freezes `6.5s`, opening the leaderboard goes blank and freezes `13s`, submitting a score freezes `19.5s`, and sharing/cloud backup freezes `13s`.
+   - **Fix specification**:
+     - All platform capability buttons must **synchronously update local state and the DOM in `t = 0ms`** (for example, `openRankModal` shows the local device's score as soon as it is opened, automatically submits scores pending sync and refreshes the leaderboard and the user's own rank, and clicking `#btn-top-follow` immediately changes it to the followed state);
+     - Strictly limit the `callXhs(name, opts, timeoutMs = 450)` timeout ceiling to **`260–450ms`**, eliminating serial bridge calls;
+     - Add a **Hanging `window.xhs.miniTool` Mock test** in `verify-all.mjs` (all methods are `() => {}` and never call back), asserting that all buttons update the DOM at `0ms` and complete Toast feedback within `< 650ms`.
 
-6. **3D 第一人称房间探索游戏的「零死屏过场」与智能交互辅助**：
-   - 移除隐藏 HUD 的漫长走廊/入睡/通话等待过场（`4.5s–8.2s`），点击 `#btn-call-desk`（报告异样并换房）与 `#btn-phone-sleep`（直接熄灯入睡）均在 `0ms` 内立即完成房间切换或结算展示；
-   - 拨号面板空号点击 `#btn-dial` 自动转接 `0` 号前台总机；
-   - 局内点击 `#btn-use`（调查）若准星未精确对准 `0.25m` 热点，自动朝向并激活房间内最近的交互陈设（`findBestRoomHotspot`），保证按钮在任何视角下点击都有即时可见反馈。
+2. **Early clicks discarded and `enterAttract()` reset dialog caused by empty `ui.*` callback before first-screen `window.load`**:
+   - **Root cause**: If DOM buttons `bindTapButton(el, () => ui[key] && ui[key]())` are bound at the module top level, but the `boot()` of initialization `ui[key]` is deferred entirely until after `window.load`, then between `DOMContentLoaded` and `boot()` completing, the `ui[key]` of the first-screen visible buttons is `undefined`, and early clicks are silently discarded; moreover, calling `enterAttract() -> hud.hideAll()` at the end of `boot()` forcibly closes dialogs the user has already opened.
+   - **Fix specification**: **Execute `boot()` synchronously**, so that `window.__game`, `game.state = 'attract'` and all `ui.on*` handlers are ready immediately at `t = 0ms`; **defer only the time-consuming 3D attract-page grid construction `initAttractRoom()` and `requestAnimationFrame(frame)` until after `window.load`**, and never call `hud.hideAll()` inside the `window.load` callback in a way that overrides dialogs the user has already opened or in-progress game state.
 
-## 2026-11-01 补充：软件横屏（Virtual Landscape）顶部与左侧安全区避让错位根因与规范（旷野猪突 `Boar Against the Wild` v1.0.1 复盘）
+3. **Remove infinite CSS animations (`animation: pulse ... infinite`) from first-screen entry buttons**:
+   - **Root cause**: `animation: pulse 2.4s ease-in-out infinite` on `#attract .cue-btn` causes automated review probes to time out and fail when calling `page.click()`, because they wait for the element's animation to stabilize.
+   - **Fix specification**: Do not use `infinite` CSS animations on the main entry or core interaction buttons.
 
-在《旷野猪突：林间奇遇》（`Boar Against the Wild`，`appId: 6ae71fc63894b300150f69cb`）真机预览中，点击旋转按钮进入软件横屏（`body.xhs-virtual-landscape`）后，出现**「顶部 UI（含右侧按钮区）仍然往下避让了 `86px`，而左侧 UI 却没有往右避让左手边的小红书系统按钮」**的问题。根因与修复规范如下：
+4. **Clarify the same-element/cross-element responsibility boundary of the window-level capture guard `installGlobalTouchTailGuard`**:
+   - **Root cause**: If the `absorbBleedingMouse` in the `window` capture phase unconditionally intercepts all `mousedown`/`mouseup`/`click` near `lastButtonTap.x/y` (including events landing on the same button's `lastButtonTap.el`), it not only prevents the button's own `completed.clickAbsorbed` from being set, but also swallows the subsequent `mouse-only` or programmatic `.click()` without a marked consumption.
+   - **Fix specification**:
+     - When the event lands on **the same button** (`e.target === lastButtonTap.el || lastButtonTap.el.contains(e.target)`), the capture guard lets it pass through directly, and the button's own single-gesture state machine absorbs exactly 1 compatibility trailing event via a single boolean flag (`mouseDownAbsorbed`, `mouseUpAbsorbed`, `clickAbsorbed`);
+     - The capture guard absorbs `mousedown`/`mouseup`/`click` via a single boolean flag **only when the event lands on a different element** (`e.target !== lastButtonTap.el`, such as the `.panel-wrap` overlay or underlying `canvas` exposed after the button is hidden) and lies within the original coordinates' `< 42px`;
+     - Treat a zero-coordinate programmatic call `.click()` to `!e.isTrusted && !e.clientX && !e.clientY && !e.detail` directly as a new click and let it pass.
 
-1. **CSS 自定义属性在 `:root` 层提前求值导致软件横屏后 `--top` 与 `--left` 继承竖屏值的陷阱**：
-   - **根因**：点击 `#xhs-orientation-toggle` 切换到软件顺时针横屏（`body.xhs-virtual-landscape`）时，`virtual-landscape.js` 的 `syncInsets('clockwise')` 会把物理竖屏顶部的系统状态栏与返回键避让区（`--xhs-physical-chrome-top: 86px`）映射为舞台根节点 `#app`（`[data-xhs-orientation-root]`）上的行内变量：
-     - `--paean-chrome-inset-top: var(--xhs-physical-chrome-right, 0px)`（即 `0px`）
-     - `--paean-chrome-inset-left: var(--xhs-physical-chrome-top, 0px)`（即 `86px`）
-     然而，若作品 `style.css` 仅在 `:root`（`<html>`）上声明 `--top: var(--paean-chrome-inset-top, ...)` 与 `--left: var(--paean-chrome-inset-left, ...)`，根据 CSS Custom Properties 规范，`var(...)` 会在声明它的 `:root` 节点上先求值（得到竖屏的 `--top: 86px, --left: 0px`），随后 `#app` 直接继承该求值结果，**完全忽略了 `#app` 自身行内挂载的 `--paean-chrome-inset-top: 0px` 与 `--paean-chrome-inset-left: 86px`**！
-   - **修复规范**：
-     - **源码声明**：所有引用 `--paean-chrome-inset-*`、`--paean-safe-*` 或 `env(safe-area-inset-*)` 的自定义属性别名（如 `--top`、`--left`、`--right`、`--bottom`、`--safe-t`、`--safe-l`），必须同时声明在 `:root, #app, [data-xhs-orientation-root]` 选择器上：
+5. **Compact-viewport media queries must preserve the safe-area `padding` of `.panel-wrap`**:
+   - **Root cause**: Overriding `padding: var(--top) 16px var(--bottom)` of `.panel-wrap` to `padding: 6px 8px` / `4px 10px` in `@media (max-height: 680px)` or `@media (max-height: 440px)` causes tall dialogs to intrude into the host back-button and capsule hot zones at the top of portrait mode (`48px`) and on the left side of virtual landscape (`86px`).
+   - **Fix specification**: Under all media queries, `.panel-wrap` must preserve `padding: var(--top) var(--right) 6px var(--left)` and `grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr)`, in combination with `.panel { max-height: 100%; }`.
+
+6. **"Zero-Dead-Screen Transitions" and Smart Interaction Assistance for a 3D First-Person Room Exploration Game**:
+   - Remove the lengthy corridor / falling-asleep / call-waiting transitions of the hidden HUD (`4.5s–8.2s`); clicking `#btn-call-desk` (report the anomaly and switch rooms) and `#btn-phone-sleep` (turn off the lights and fall asleep directly) both complete the room switch or settlement display immediately within `0ms`;
+   - When an unassigned number is tapped in the dial pad, `#btn-dial` automatically transfers the call to the `0` front-desk switchboard;
+   - In-game, if `#btn-use` (Investigate) is tapped while the crosshair is not precisely aimed at the `0.25m` hotspot, the view automatically turns toward and activates the nearest interactive fixture in the room (`findBestRoomHotspot`), guaranteeing that tapping the button produces immediate visible feedback from any viewing angle.
+
+## 2026-11-01 addendum: Root cause and specification for the misaligned top and left safe-area insets in software landscape (Virtual Landscape) (Kuangye Zhutu `Boar Against the Wild` v1.0.1 retrospective)
+
+In the physical device preview of *Kuangye Zhutu: Woodland Adventure* (`Boar Against the Wild`, `appId: <work-id>`), after tapping the rotate button to enter software landscape (`body.xhs-virtual-landscape`), the following issue occurs: **the top UI (including the right-side button area) still insets downward by `86px`, while the left-side UI does not inset to the right to avoid the RedNote system button on the left-hand side**. The root cause and fix specification are as follows:
+
+1. **CSS custom properties evaluated prematurely at the `:root` layer, causing `--top` and `--left` to inherit portrait values after switching to software landscape**:
+   - **Root cause**: When `#xhs-orientation-toggle` is tapped to switch to software clockwise landscape (`body.xhs-virtual-landscape`), the `syncInsets('clockwise')` of `virtual-landscape.js` maps the system status bar and back-button inset area at the top of the physical portrait screen (`--xhs-physical-chrome-top: 86px`) to inline variables on the stage root node `#app` (`[data-xhs-orientation-root]`):
+     - `--paean-chrome-inset-top: var(--xhs-physical-chrome-right, 0px)` (i.e. `0px`)
+     - `--paean-chrome-inset-left: var(--xhs-physical-chrome-top, 0px)` (i.e. `86px`)
+     However, if the work `style.css` declares `--top: var(--paean-chrome-inset-top, ...)` and `--left: var(--paean-chrome-inset-left, ...)` only on `:root` (`<html>`), then per the CSS Custom Properties specification, `var(...)` is first evaluated on the `:root` node where it is declared (yielding the portrait `--top: 86px, --left: 0px`), and `#app` then directly inherits that evaluated result, **completely ignoring the `--paean-chrome-inset-top: 0px` and `--paean-chrome-inset-left: 86px` mounted inline on `#app` itself**!
+   - **Fix specification**:
+     - **Source declaration**: All custom property aliases that reference `--paean-chrome-inset-*`, `--paean-safe-*` or `env(safe-area-inset-*)` (such as `--top`, `--left`, `--right`, `--bottom`, `--safe-t`, `--safe-l`) must be declared on the `:root, #app, [data-xhs-orientation-root]` selector at the same time:
        ```css
        :root, #app, [data-xhs-orientation-root] {
          --top: var(--paean-chrome-inset-top, env(safe-area-inset-top, 0px));
          --left: var(--paean-chrome-inset-left, env(safe-area-inset-left, 0px));
        }
        ```
-     - **构建管线自动兜底（`cssStageInsetAliases`）**：构建管线 `minitool.mjs` / `minitool-pipeline.mjs` 已内置 `cssStageInsetAliases()`，自动提取 `:root` / `html` 上引用 `--paean-chrome-inset-*` / `--paean-safe-*` / `--safe-area-inset-*` 的自定义属性并在产物末尾生成 `[data-xhs-orientation-root] { ... }` 重声明规则。
-2. **右上角社交停靠栏（`#xhs-top-dock`）在吸引页与横屏下的贴顶并排布局**：
-   - 吸引页（`#hud[hidden] ~ #xhs-top-dock`）下 `#side` 隐藏，`#xhs-top-dock` 应贴顶 `top: calc(10px + var(--top))`；
-   - 横屏（`@media (max-height: 430px)` / `@media (orientation: landscape)`）下，将 `#xhs-top-dock` 并排放在 `#side` 左侧（`top: calc(12px + var(--top)); right: calc(106px + env(safe-area-inset-right, 0px))`），避免在横屏右侧往下偏移 `58px`。
-3. **Playwright 横屏几何必测断言**：
-   - 点击 `#xhs-orientation-toggle` 进入 `body.xhs-virtual-landscape` 后，必须同时断言：`getComputedStyle(app).getPropertyValue('--top').trim() === '0px'`、左侧状态栏 `offsetLeft >= 86`（往右避让左手边的小红书系统按钮）、顶部左/中/右各组件 `offsetTop <= 16`（不往下避让）。
+     - **Build pipeline automatic fallback (`cssStageInsetAliases`)**: The build pipeline `minitool.mjs` / `minitool-pipeline.mjs` already has `cssStageInsetAliases()` built in, which automatically extracts the custom properties referencing `--paean-chrome-inset-*` / `--paean-safe-*` / `--safe-area-inset-*` on `:root` / `html` and generates `[data-xhs-orientation-root] { ... }` re-declaration rules at the end of the output.
+2. **Top-aligned side-by-side layout of the top-right social dock (`#xhs-top-dock`) on the attract page and in landscape**:
+   - On the attract page (`#hud[hidden] ~ #xhs-top-dock`), `#side` is hidden and `#xhs-top-dock` should be aligned to the top of `top: calc(10px + var(--top))`;
+   - In landscape (`@media (max-height: 430px)` / `@media (orientation: landscape)`), place `#xhs-top-dock` side by side to the left of `#side` (`top: calc(12px + var(--top)); right: calc(106px + env(safe-area-inset-right, 0px))`), avoiding an offset of `58px` downward on the right side in landscape.
+3. **Playwright landscape geometry mandatory test assertions**:
+   - After tapping `#xhs-orientation-toggle` to enter `body.xhs-virtual-landscape`, you must assert all of the following at the same time: `getComputedStyle(app).getPropertyValue('--top').trim() === '0px'`, the left status bar `offsetLeft >= 86` (yielding to the right so as to avoid the RedNote system button on the left), and the top-left / top-center / top-right components `offsetTop <= 16` (do not yield downward).
 
-## 2026-11-07 补充：真机 `pointerdown → touchstart` 两段式彻底锁死、伪横屏 3D 画幅压扁与 `XHSOrientation` 接口规范（欢谷打烊时 `Closing Time at Gaiety Hollow` v1.0.1 复盘）
+## 2026-11-07 Addendum: Physical device `pointerdown → touchstart` two-stage hard lock, pseudo-landscape 3D aspect-ratio squashing, and the `XHSOrientation` interface specification (retrospective on `Closing Time at Gaiety Hollow` v1.0.1 at Huangu's closing time)
 
-在《欢谷打烊时》（`Closing Time at Gaiety Hollow`，`appId: 6aedf2ba3894b300156fb6c9`）真机体验中，出现了三个典型症状：
-1. **「一开始进入，是不能移动，但是可以旋转屏幕，然后变成不能移动也不能旋转屏幕」**；
-2. **「横屏画面会被压扁」**；
-3. **「虚拟摇杆位置不对，而且不能移动，竖屏有时候也不能动」**。
+In the physical device experience of When Huangu Closes (`Closing Time at Gaiety Hollow`, `appId: <work-id>`), three typical symptoms appeared:
+1. **"At first, on entering, movement is not possible but the screen can be rotated; afterwards neither movement nor screen rotation is possible"**;
+2. **"The landscape view gets squashed"**;
+3. **"The virtual joystick position is wrong, and it cannot move; in portrait mode it sometimes cannot move either"**.
 
-根因与标准修复方案如下：
+The root causes and the standard fix are as follows:
 
-1. **严禁使用 `recentTouch()`（`performance.now() - _lastTouchTime < 800`）过滤 `PointerEvent`（两段式永久锁死根因）**：
-   - **错误反模式**：
+1. **It is strictly forbidden to use `recentTouch()` (`performance.now() - _lastTouchTime < 800`) to filter `PointerEvent` (the root cause of the two-stage permanent lockup)**:
+   - **Incorrect anti-pattern**:
      ```js
-     // ❌ 致命错误写法：在真机 WebView 下会导致「第 1 次触摸左半屏变成转视角，第 2 次触摸后移动与视角双双永久锁死」！
+     // ❌ Fatal mistake: under a physical device WebView it causes "the 1st touch on the left half of the screen turns into camera rotation, and after the 2nd touch both movement and camera rotation are permanently locked up"!
      const markTouch = () => { this._lastTouchTime = performance.now(); };
      const recentTouch = () => performance.now() - this._lastTouchTime < 800;
      surface.addEventListener('pointerdown', (e) => {
@@ -310,42 +310,42 @@ SKYBREAKER 旧包在 WebKit 原生触摸里复现了 click-only 入口无响应�
        this.upPoint(e.pointerId);
      });
      ```
-   - **为什么会触发两段式永久锁死**：
-     - 在 iOS / Android 真机 WebView（及标准 Chromium 触屏）中，单指按下时浏览器**先派发 `pointerdown (pointerType: 'touch')`，约 `0.5ms` 后再派发 `touchstart`**。
-     - **第 1 次触摸（开局或间隔 `> 800ms` 后，`recentTouch()` 为 `false`）**：
-       1. `pointerdown` 先到达左半屏（`x < w * 0.45`），此时 `recentTouch() === false`，通过检查并占用了摇杆槽 `this.stick = { id: e.pointerId }`；
-       2. `0.5ms` 后**同一根手指**的 `touchstart` 到达，调用 `markTouch()` 将 `recentTouch()` 置为 `true`，随后进入 `downPoint('t_0')`。由于 `this.stick` 已被 `e.pointerId` 占用，`downPoint('t_0')` 落入 `else if (!this.look)` 分支，将同一根手指分配给了视角槽 `this.look = { id: 't_0' }`！
-       3. 手指拖动期间：`pointermove`（`e.pointerId`）被 `if (e.pointerType === 'touch' && recentTouch()) return;` 拦截，导致 `this.stick` 纹丝不动；而 `touchmove`（`'t_0'`）驱动 `this.look`，**导致玩家明明按在左半屏摇杆上，却只能旋转镜头、不能移动**！
-       4. 手指抬起时：`pointerup`（`e.pointerId`）同样被 `recentTouch()` 拦截丢弃，`touchend`（`'t_0'`）只释放了 `this.look`，导致 **`this.stick` 永久卡死在 `{ id: e.pointerId }` 非空状态**！
-     - **第 2 次触摸（间隔 `> 800ms` 后，`recentTouch()` 再次变为 `false`）**：
-       1. `pointerdown` 先到达，因 `this.stick` 已永久卡死，落入 `else if (!this.look)` 占用了 `this.look = { id: e.pointerId }`；
-       2. `0.5ms` 后 `touchstart` 到达，将 `recentTouch()` 置为 `true`，此时 `!this.stick` 与 `!this.look` 均为 `false`，`'t_0'` 被直接丢弃；
-       3. 随后 `pointermove` 与 `pointerup` 被 `recentTouch()` 拦截，**`this.stick` 与 `this.look` 双双永久锁死，从此既不能移动也不能旋转镜头**！
-   - **修复规范（同指双向配对 + 捕获阶段释放 + `e.touches` 实时对账）**：
-     - 彻底废除 `recentTouch()` 时间窗拦截；
-     - 每个控制槽位（`this.stick`、`this.look`）同时记录 `{ touchId, pointerId, isMouse, x, y, startedAt }`；在 `onStart` 中，无论 `pointerdown → touchstart` 还是 `touchstart → pointerdown`，只要在 `350ms` 内且距离 `< 72px`，自动将后到的异族 ID 绑定到同一个槽位上；
-     - `window` 上的释放监听（`touchend`、`touchcancel`、`pointerup`、`pointercancel`）必须使用**捕获阶段 `{ capture: true, passive: true }`**，防止手指滑到调用了 `e.stopPropagation()` 的按钮上抬起时漏掉释放；
-     - 在 `pointercancel` 中，若对应槽位仍有活跃的 `touchId`（`!isMouse && slot.touchId`），只清空 `slot.pointerId = null`，**绝不能在浏览器取消并行 Pointer 流时误杀仍在继续的 Touch 手势**；
-     - 在每次 `touchstart` / `touchend` / `touchcancel` 时调用 `reconcileTouches(e.touches)`：当 `e.touches.length === 0` 时强制清空所有非鼠标槽位，从根源上杜绝僵尸触点残留。
+   - **Why the two-stage permanent lockup is triggered**:
+     - In an iOS / Android physical device WebView (and standard Chromium touchscreens), when a single finger goes down the browser **first dispatches `pointerdown (pointerType: 'touch')`, then dispatches `touchstart` about `0.5ms` later**.
+     - **1st touch (at startup, or after an interval of `> 800ms`, `recentTouch()` becomes `false` again)**:
+       1. `pointerdown` arrives first on the left half of the screen (`x < w * 0.45`); at this point `recentTouch() === false`, and it passes the check and occupies the joystick slot `this.stick = { id: e.pointerId }`;
+       2. Then `touchstart` from `0.5ms` of the **same finger** arrives, calls `markTouch()` to set `recentTouch()` to `true`, and then enters `downPoint('t_0')`. Since `this.stick` is already occupied by `e.pointerId`, `downPoint('t_0')` falls into the `else if (!this.look)` branch and assigns the same finger to the camera slot `this.look = { id: 't_0' }`!
+       3. While the finger is dragging: `pointermove` (`e.pointerId`) is intercepted by `if (e.pointerType === 'touch' && recentTouch()) return;`, so `this.stick` does not budge at all; meanwhile `touchmove` (`'t_0'`) drives `this.look`, **so the player is clearly pressing on the joystick on the left half of the screen but can only rotate the camera and cannot move**!
+       4. When the finger is lifted: `pointerup` (`e.pointerId`) is likewise intercepted and discarded by `recentTouch()`, and `touchend` (`'t_0'`) only releases `this.look`, causing **`this.stick` to be permanently stuck in the non-empty state `{ id: e.pointerId }`**!
+     - **2nd touch (after an interval of `> 800ms`, `recentTouch()` becomes `false` again)**:
+       1. `pointerdown` arrives first, but because `this.stick` is already permanently stuck, `else if (!this.look)` occupies `this.look = { id: e.pointerId }`;
+       2. `0.5ms` later, `touchstart` arrives and sets `recentTouch()` to `true`; at this point both `!this.stick` and `!this.look` are `false`, and `'t_0'` is discarded outright;
+       3. Afterwards `pointermove` and `pointerup` are intercepted by `recentTouch()`, and **both `this.stick` and `this.look` are permanently locked — from then on the camera can neither move nor rotate**!
+   - **Fix specification (bidirectional pairing for the same finger + release in the capture phase + `e.touches` real-time reconciliation)**:
+     - Completely abolish `recentTouch()` time-window interception;
+     - Each control slot (`this.stick`, `this.look`) records `{ touchId, pointerId, isMouse, x, y, startedAt }` at the same time; in `onStart`, whether it is `pointerdown → touchstart` or `touchstart → pointerdown`, as long as it is within `350ms` and the distance to `< 72px`, the later-arriving foreign-family ID is automatically bound to the same slot;
+     - Release listeners on `window` (`touchend`, `touchcancel`, `pointerup`, `pointercancel`) must use **capture-phase `{ capture: true, passive: true }`** to prevent missing a release when the finger slides onto a button that calls `e.stopPropagation()` and lifts there;
+     - In `pointercancel`, if the corresponding slot still has an active `touchId` (`!isMouse && slot.touchId`), only clear `slot.pointerId = null`; **never mistakenly kill a Touch gesture that is still in progress when the browser cancels the parallel Pointer stream**;
+     - Call `reconcileTouches(e.touches)` on every `touchstart` / `touchend` / `touchcancel`: when `e.touches.length === 0`, forcibly clear all non-mouse slots, eliminating zombie touch-point residue at its root.
 
-2. **伪横屏（`body.xhs-virtual-landscape`）3D 画幅压扁根因与 `stageSize()` 规范**：
-   - **根因**：点击旋转按钮进入伪横屏（`body.xhs-virtual-landscape`）时，CSS 将 `#app` 顺时针旋转 90° 并设为 `width: 100vh; height: 100vw`（如逻辑舞台 `844 × 390`，宽高比 `2.164`），但浏览器物理视口 `window.innerWidth × window.innerHeight` 依然是竖屏的 `390 × 844`（宽高比 `0.462`）！若 Three.js / Canvas 2D 的 `resize()` 直接读取 `window.innerWidth / window.innerHeight`，会把 `0.462` 的竖屏投影强行拉伸铺满 `2.164` 的横屏 `<canvas id="view">`，导致整个 3D 画面被严重横向拉宽、纵向压扁，且 `projectMarkers()` 等屏幕空间标记坐标全部错位。
-   - **修复规范**：
-     - 统一通过 `stageSize()` 获取逻辑舞台宽高（优先调用 `window.XHSOrientation.size()`，并兜底检查 `body.xhs-virtual-landscape` 互换 `innerHeight / innerWidth`）；
-     - 监听 `window.addEventListener('xhs:orientationchange', () => resize(true))`，并在每帧 `renderFrame()` 开头调用轻量级 `resize(false)`（对比上次 `stageSize()` 宽高，变化时立即更新 `renderer.setSize`、`post.setSize`、`camera.aspect` 与 `camera.updateProjectionMatrix()`）；
-     - 注意 CSS 媒体查询：物理视口下 `body.xhs-virtual-landscape` 的 `window.innerHeight` 仍是 `844px`，若未使用 `virtual-landscape.js` 的样式重写或自定义构建，需同时为 `@media (max-height: 460px)` 规则显式补齐 `body.xhs-virtual-landscape` 选择器。
+2. **Root cause of the squashed 3D viewport in pseudo-landscape (`body.xhs-virtual-landscape`) and the `stageSize()` specification**:
+   - **Root cause**: When the rotate button is tapped to enter pseudo-landscape (`body.xhs-virtual-landscape`), CSS rotates `#app` 90° clockwise and sets it to `width: 100vh; height: 100vw` (e.g. logical stage `844 × 390`, aspect ratio `2.164`), but the browser's physical viewport `window.innerWidth × window.innerHeight` is still portrait `390 × 844` (aspect ratio `0.462`)! If the `resize()` of Three.js / Canvas 2D reads `window.innerWidth / window.innerHeight` directly, it forcibly stretches the `0.462` portrait projection to fill the `2.164` landscape `<canvas id="view">`, causing the entire 3D image to be severely stretched horizontally and squashed vertically, and screen-space markers such as `projectMarkers()` are all misaligned.
+   - **Fix specification**:
+     - Uniformly obtain the logical stage width and height via `stageSize()` (prefer calling `window.XHSOrientation.size()`, with a fallback check that swaps `body.xhs-virtual-landscape` and `innerHeight / innerWidth`);
+     - Listen for `window.addEventListener('xhs:orientationchange', () => resize(true))`, and call a lightweight `resize(false)` at the start of every frame's `renderFrame()` (compare against the previous `stageSize()` width and height, and immediately update `renderer.setSize`, `post.setSize`, `camera.aspect` and `camera.updateProjectionMatrix()` when a change occurs);
+     - Note the CSS media query: under the physical viewport, `window.innerHeight` of `body.xhs-virtual-landscape` is still `844px`; if you do not use `virtual-landscape.js` style overrides or a custom build, you must also explicitly add the `body.xhs-virtual-landscape` selector to the `@media (max-height: 460px)` rules.
 
-3. **`window.XHSOrientation` 真实方法名（`client` / `clientToStage`）与常驻可见虚拟摇杆（`#stick`）规范**：
-   - **根因 1（方法名不匹配导致横屏坐标未逆旋转）**：`tools/virtual-landscape.js` 原本导出的坐标转换方法名为 `window.XHSOrientation.client(clientX, clientY)`，而多部 3D 作品在 `input.js` 中误写成了 `window.XHSOrientation.clientToStage(clientX, clientY)`，导致条件判断为 `false`，回退到未旋转的物理坐标 `{ x: clientX, y: clientY }`！在伪横屏下摇杆位置跑到错误角落，且上下左右移动轴向旋转了 90°。
-   - **根因 2（摇杆默认隐藏与透明容器挡事件）**：`#stick` 默认 `opacity: 0` 导致玩家看不到摇杆位置；且首次按下把 `(ox, oy)` 设在指尖（位移 `d = 0`），按住摇杆边缘无法移动。同时 `#pads`、`#topbar` 容器若设为 `pointer-events: auto`，其按钮间的透明空白区会吞掉右半屏视角拖拽。
-   - **修复规范**：
-     - `tools/virtual-landscape.js` 已在 `window.XHSOrientation` 上同时暴露 `client` 与别名 `clientToStage`；业务代码 `stagePoint(clientX, clientY)` 应同时兼容 `XHSOrientation.client`、`XHSOrientation.clientToStage` 及 `body.xhs-virtual-landscape` 手动逆变换 `{ x: clientY, y: window.innerWidth - clientX }`；
-     - `#stick` 在局内 HUD 中必须**常驻可见**（`display: block; opacity: 0.78;`，激活时 `opacity: 1`，乘坐过场 `#hud.riding #stick` 时隐藏），默认锚定在左下舒适区（竖屏 `(90, h - 102)`，横屏 `(124, h - 82)`）；当触点落在可见底座内（`dist <= 68px`）时，以底座中心 `(rest.ox, rest.oy)` 为原点（点按底座边缘即可立即朝该方向移动），落在左下区底座外时再浮动原点；
-     - `#topbar`、`#pads`、`.attract-top-actions` 等 HUD 布局容器必须设 `pointer-events: none`，仅其内部实际 `<button>` / `.pad` 设 `pointer-events: auto`。
+3. **`window.XHSOrientation` real method name (`client` / `clientToStage`) and the always-visible virtual joystick (`#stick`) specification**:
+   - **Root cause 1 (mismatched method name leaves landscape coordinates un-counter-rotated)**: The coordinate conversion method originally exported by `tools/virtual-landscape.js` is named `window.XHSOrientation.client(clientX, clientY)`, but multiple 3D works mistakenly wrote `window.XHSOrientation.clientToStage(clientX, clientY)` in `input.js`, causing the condition check to evaluate to `false` and fall back to the unrotated physical coordinates `{ x: clientX, y: clientY }`! In pseudo-landscape the joystick position jumps to the wrong corner, and the up/down/left/right movement axes are rotated by 90°.
+   - **Root cause 2 (joystick hidden by default and transparent containers swallowing events)**: `#stick` defaults to `opacity: 0`, so players cannot see where the joystick is; and the first press sets `(ox, oy)` at the fingertip (displacement `d = 0`), so holding the joystick edge cannot move it. In addition, if the `#pads` and `#topbar` containers are set to `pointer-events: auto`, the transparent blank areas between their buttons swallow camera drag on the right half of the screen.
+   - **Fix specification**:
+     - `tools/virtual-landscape.js` exposes both `client` and its alias `clientToStage` on `window.XHSOrientation`. The project’s `stagePoint(clientX, clientY)` should support `XHSOrientation.client`, `XHSOrientation.clientToStage` and the manual inverse transform `{ x: clientY, y: window.innerWidth - clientX }` for `body.xhs-virtual-landscape`.
+     - `#stick` must be **permanently visible** in the in-game HUD (`display: block; opacity: 0.78;`, `opacity: 1` when active, hidden during `#hud.riding #stick` ride cutscenes), anchored by default in the lower-left comfort zone (portrait `(90, h - 102)`, landscape `(124, h - 82)`); when a touch point falls inside the visible base (`dist <= 68px`), use the base center `(rest.ox, rest.oy)` as the origin (tapping the base edge immediately moves toward that direction), and when it falls in the lower-left area outside the base, use a floating origin;
+     - HUD layout containers such as `#topbar`, `#pads`, and `.attract-top-actions` must be set to `pointer-events: none`; only the actual `<button>` / `.pad` inside them should be set to `pointer-events: auto`.
 
-4. **Playwright 自动化验证必测项（间隔 `> 850ms` 的多轮双事件流 + 横竖屏画幅断言）**：
-   - 测试脚本不能只测单次拖动或连续 `< 800ms` 的拖动（否则会掩盖 `_lastTouchTime < 800` 的两段式锁死）！必须模拟真机双事件序列 `pointerdown(touch) → touchstart → pointermove → touchmove → pointerup → touchend`：
-     1. 竖屏第 1 轮拖动摇杆 → 断言 `player.pos` 显著位移、`player.yaw` 不变、抬手后 `input.stick === null && input.look === null`；
-     2. **等待 `> 850ms`** 后，竖屏第 2 轮拖动右半屏 → 断言 `player.yaw / pitch` 旋转、抬手后 `input.stick === null && input.look === null`；
-     3. **再等待 `> 850ms`** 后，竖屏第 3 轮再次拖动摇杆 → 断言 `player.pos` 依然正常移动（证明零两段式锁死）；
-     4. 点击 `#xhs-orientation-toggle` 切换到 `body.xhs-virtual-landscape` → 断言 `camera.aspect > 1.8`（如 `844 / 390 ≈ 2.164`）、`canvas.width > canvas.height`、`#stick` 停靠在 `(124, 308)`，并用物理屏幕坐标测试伪横屏下的摇杆移动与视角旋转均正常生效。
+4. **Mandatory Playwright automated verification items (multiple rounds of dual event streams at `> 850ms` intervals + portrait/landscape aspect ratio assertions)**:
+   - The test script must not only test a single drag or consecutive `< 800ms` drags (otherwise it will mask the two-stage lockup of `_lastTouchTime < 800`)! It must simulate the physical-device dual event sequence `pointerdown(touch) → touchstart → pointermove → touchmove → pointerup → touchend`:
+     1. Portrait round 1: drag the joystick → assert `player.pos` shows significant displacement, `player.yaw` unchanged, and `input.stick === null && input.look === null` after lifting the finger;
+     2. **After waiting `> 850ms`**, portrait round 2: drag the right half of the screen → assert `player.yaw / pitch` rotates, and `input.stick === null && input.look === null` after lifting the finger;
+     3. **After waiting `> 850ms` again**, portrait round 3: drag the joystick again → assert `player.pos` still moves normally (proving zero two-stage lockup);
+     4. Tap `#xhs-orientation-toggle` to switch to `body.xhs-virtual-landscape` → assert `camera.aspect > 1.8` (e.g., `844 / 390 ≈ 2.164`), `canvas.width > canvas.height`, and `#stick` dock at `(124, 308)`, and use physical screen coordinates to verify that joystick movement and camera rotation both work correctly in pseudo-landscape mode.

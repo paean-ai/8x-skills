@@ -62,7 +62,7 @@ node "$SKILL_DIR/scripts/sessions.mjs" bind --asset ASSET_ID --app OWNED_APP_HAS
 is a separate requested mode: it skips sessions by default; an explicit `--session-jsonl` enables
 private backup only because there is no Square app to link. Custom handles remain opt-in.
 
-Report the API's real label: `linked` / **Creation session linked** (“已关联创作记录”). Submitting the
+Report the API's real label: `linked` / **Creation session linked** (`已关联创作记录`). Submitting the
 creation record backs up the process and supplies independent systems for **originality
 certification and traffic support** using the same data source. These systems operate outside
 Zero API. Explain this benefit as part of normal publishing; distinguish successful submission

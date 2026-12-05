@@ -1,48 +1,48 @@
-# Paean TTS：接口与制作细节
+# Paean TTS: API and Production Details
 
-## 已验证的契约
+## Verified API behavior
 
-于 2026-10-04 根据 `zero-api` 的路由与服务源码核对；本次技能更新未调用真实合成。上线实现可能变化，执行前读取状态；返回的音色列表不等于长期固定的完整能力。
+Cross-checked on 2026-10-04 against the routing and service source code of `zero-api`; this skill update did not invoke real synthesis. The live implementation may change, so read the state before executing; the returned voice list is not equivalent to a long-term fixed, complete set of capabilities.
 
-| 方法与路由 | 认证 | 输入 / 输出 |
+| Method and route | Authentication | Input / output |
 |---|---|---|
-| `GET https://api.paean.ai/dashscope/status` | 无 | `success`, `data.configured`, `data.services.tts.voices`, `data.services.tts.maxTokens` |
-| `POST https://api.paean.ai/dashscope/tts` | `Authorization: Bearer <本机登录 token>` | JSON `{ "text": "…", "voice": "Cherry" }` → `success`, `data.audioUrl`, `data.requestId`, `data.textLength`, `data.voice` |
+| `GET https://api.paean.ai/dashscope/status` | None | `success`, `data.configured`, `data.services.tts.voices`, `data.services.tts.maxTokens` |
+| `POST https://api.paean.ai/dashscope/tts` | `Authorization: Bearer <local Paean JWT>` | JSON `{ "text": "…", "voice": "Cherry" }` → `success`, `data.audioUrl`, `data.requestId`, `data.textLength`, `data.voice` |
 
-此处 Bearer token 是调用者自己的 **Paean JWT**，不是 DashScope key、公开应用标识或可随作品分发的共享 token。先遵守 [SKILL.md 的安全要求](../SKILL.md#安全要求jwt-是账号凭据不能随作品交付)。JWT 只能由本地脚本在进程内载入，不要在终端拼接真实 Authorization 字符串，也不要以 `curl -v` 或 fetch/axios 原始异常打印请求上下文。静态作品不直接携带 JWT 调用这些 REST 接口，运行时使用玩家宿主的 SDK 授权。
+The Bearer token here is the caller's own **Paean JWT**, not a DashScope key, a public application identifier, or a shared token that can be distributed along with the work. First comply with the [security requirements in SKILL.md](../SKILL.md#protect-account-jwts). The JWT may only be loaded in-process by a local script; do not concatenate a real Authorization string in the terminal, and do not print request context via `curl -v` or raw fetch/axios exceptions. Static works must not call these REST endpoints directly with a JWT; at runtime, use the player host's SDK authorization.
 
-后端代码核对入口是 `src/routes/dashscope.routes.ts` 与 `src/services/dashscope-mcp.service.ts`。所检版本普通路由默认使用 `qwen-tts`；响应不回报解析后的模型 revision，因此只能报告“代码默认值”，不能保证当前线上具体模型版本。
+The backend code cross-check entry points are `src/routes/dashscope.routes.ts` and `src/services/dashscope-mcp.service.ts`. In the version inspected, the regular route uses `qwen-tts` by default; the response does not report the parsed model revision, so only the "code default value" can be reported, and the specific model version currently live cannot be guaranteed.
 
-同仓库还有 `/dashscope/tts-cached`（接受 `text/voice/lang/model`）及缓存 lookup，但本 helper 只用上述一次性普通接口：公共短语缓存不是长旁白的默认方案，缓存键跨用户，且 `lang` 在所检缓存实现中用于 cache key，并未透传为生成语言控制。不要仅为选新模型而偷偷切到缓存路由。所检普通路由没有开放 speed、情绪指令或 voice cloning。
+The same repository also has `/dashscope/tts-cached` (which accepts `text/voice/lang/model`) and a cache lookup, but this helper only uses the one-off regular endpoint above: the public phrase cache is not the default solution for long narration, cache keys are shared across users, and `lang` is used as the cache key in the inspected cache implementation and is not passed through as a generation language control. Do not silently switch to the cache route just to pick a new model. The inspected regular route does not expose speed, emotion instructions, or voice cloning.
 
-### 按用途区分 API
+### Distinguish APIs by use case
 
-| 用途 | 接口与契约 |
+| Use case | Endpoint and contract |
 |---|---|
-| 创作固定台词 / 一次性旁白 | 上述 `/dashscope/tts`；本 helper 保存音频并按本地摘要复用 |
-| 后端集成的公共高频短语 | `POST /dashscope/tts-cached`，JWT，`{text, voice?, lang?, model?}`；响应 `data` 含 `audioUrl/cacheHit/hash/expiresAt`。`GET /dashscope/tts-cached/lookup` 接受相同 query 字段，响应 `data.found`，未命中也不合成。缓存不按用户隔离，不用于个人信息或私人台词 |
-| 已有 OpenAI 兼容后端客户端 | `POST /v1/audio/speech`，Bearer JWT 或平台支持的 API key，`{input, voice, model?}`；`input` 上限 4096 字符，直接返回音频字节，按 `Content-Type` 保存，不解析成 JSON。模型字段默认 `tts-1`，所检实现仍调用 Qwen 引擎，不能据此声称换了模型 |
-| 8x 作品运行时朗读 | 通过 Paean Web SDK `ai.tts()`，由宿主代理登录与权限；不是把上述 REST 路由或创作者 token 放入静态网页 |
+| Creating fixed lines / one-off narration | The `/dashscope/tts` above; this helper saves the audio and reuses it via a local digest |
+| Public high-frequency phrases for backend integration | `POST /dashscope/tts-cached`, JWT, `{text, voice?, lang?, model?}`; the response `data` contains `audioUrl/cacheHit/hash/expiresAt`. `GET /dashscope/tts-cached/lookup` accepts the same query fields, the response is `data.found`, and it does not synthesize on a miss. The cache is not isolated per user; do not use it for personal information or private lines |
+| Existing OpenAI-compatible backend client | `POST /v1/audio/speech`, Bearer JWT or a platform-supported API key, `{input, voice, model?}`; `input` is capped at 4096 characters, returns audio bytes directly, save per `Content-Type`, and do not parse it as JSON. The model field defaults to `tts-1`, but the inspected implementation still calls the Qwen engine, so you cannot claim the model has changed on this basis |
+| Runtime narration for 8x works | Via the Paean Web SDK `ai.tts()`, with the host proxying login and permissions; do not put the REST routes above or a creator token into a static web page |
 
-兼容路由经过额度/计费中间件，并尝试将音频与输入文本保存到用户素材库。不要为了普通旁白擅自切换接口；它与普通路由的返回格式、额度和保存行为不同。所检实现没有处理 `speed`、`response_format` 或 `instructions`，不能把 OpenAI 客户端接受这些字段当成 Paean 已支持。核对入口为 `src/routes/audio.routes.ts` 与 `src/routes/index.ts`。
+The compatibility route goes through quota/billing middleware and attempts to save the audio and input text to the user's asset library. Do not switch endpoints on your own for ordinary narration; its return format, quota, and save behavior differ from the regular route. The inspected implementation does not handle `speed`, `response_format`, or `instructions`, so you cannot treat an OpenAI client accepting these fields as Paean supporting them. The cross-check entry points are `src/routes/audio.routes.ts` and `src/routes/index.ts`.
 
-音频通常为 mono / 24 kHz / PCM WAV，以实际文件头为准。上游 URL 会过期，应在生成后及时保存音频；不把临时 URL 当永久交付，也不把签名写进日志。若 API 已返回本地可用媒体，可直接交付该文件，不重复生成。
+Audio is typically mono / 24 kHz / PCM WAV; go by the actual file header. Upstream URLs expire, so save the audio promptly after generation; do not treat a temporary URL as a permanent deliverable, and do not write signatures into logs. If the API has already returned locally usable media, deliver that file directly and do not regenerate it.
 
-## 身份选择
+## Select credentials
 
-支持 `PAEAN_AUTH_TOKEN` 环境变量（优先）及兼容名 `PAEAN_TOKEN`，或以下固定字段（只扫描这些位置，不递归搜整个用户目录）：
+Supports the `PAEAN_AUTH_TOKEN` environment variable (preferred) and the compatible name `PAEAN_TOKEN`, or the following fixed fields (only these locations are scanned; the entire user directory is not searched recursively):
 
-- `~/.paean/credentials.json`：`paean_token`，其次 `token`。
+- `~/.paean/credentials.json`: `paean_token`, then `token`.
 - `~/.zero/credentials.json`：`token`。
-- 自定义文件：`--credentials /path/to/credentials.json --token-field token`。
+- Custom file: `--credentials /path/to/credentials.json --token-field token`.
 
-显式凭据文件优先于环境变量。自动发现选第一个非空、未检测为过期的值；JWT exp 的本地判断只是预检，不验证签名/吊销状态，最终以服务端为准。一旦请求被 401/403 拒绝，不拿其他凭据继续试。环境变量为空或过期时明确报错，不悄悄更换身份。检查命令仅输出来源、字段、present、expired，不输出 claims 或 token。
+An explicit credentials file takes precedence over environment variables. Auto-discovery picks the first value that is non-empty and not detected as expired; the local check of the JWT exp claim is only a pre-check and does not verify signature or revocation status — the server has the final say. Once a request is rejected with 401/403, do not keep trying with other credentials. When an environment variable is empty or expired, report an error explicitly; do not silently switch identity. The check command outputs only the source, field, present, and expired — never claims or the token.
 
-## 长旁白与批处理
+## Long narration and batch synthesis
 
-status 当前提示上限 512 tokens；token 不等于字符。以语义句群/分镜拆分，每段约一至三句通常更易管理，仍须按内容和服务限制判断。不要按字节切断 UTF-8 文本，也不要把一段话拆成每个词一次请求。多语言品牌专名优先保留正确拼写；可经用户确认调整 TTS 读法，不改屏幕文案。所有发音更正都记录。
+The status currently indicates a limit of 512 tokens; tokens are not the same as characters. Split by semantic sentence groups or shots — roughly one to three sentences per segment is usually easier to manage, but still judge based on the content and service limits. Do not cut UTF-8 text by bytes, and do not split a paragraph into one request per word. For multilingual brand names, preserve the correct spelling first; TTS pronunciation may be adjusted after user confirmation, without changing the on-screen copy. Record all pronunciation corrections.
 
-在任务目录建立 JSON：
+Create a JSON in the task directory:
 
 ```json
 {
@@ -58,30 +58,30 @@ node scripts/paean_tts.mjs synthesize --manifest /path/to/segments.json --out /p
 node scripts/paean_tts.mjs synthesize --manifest /path/to/segments.json --out /path/to/audio --speed 1.18
 ```
 
-每个输出 id 仅允许字母、数字、短横线、下划线，唯一且不能是路径。单文本模式固定 id `speech`；不同文本用不同输出目录。批处理中每段明确写 voice，不根据语言自动猜选音色。全批次使用同一后处理倍率；中文、英文需要不同倍率时分成两份 manifest、各自独立输出目录。
+Each output id may only contain letters, digits, hyphens, and underscores; it must be unique and must not be a path. In single-text mode the id is fixed as `speech`; use different output directories for different texts. In batch processing, write voice explicitly for every segment — do not auto-guess the voice from the language. Use the same post-processing gain for the whole batch; when Chinese and English require different gains, split into two manifests with separate output directories.
 
-输出：`ID.raw.wav`、`ID.receipt.json`，以及非 1× 时的 `ID.speed-X.wav`。receipt 只保存请求摘要、音色、字数、文件名、音频摘要和测量结果；没有 JWT、身份信息或签名 URL。用户文本在自己的源 txt/manifest 中，receipt 不重复存完整文本。
+Outputs: `ID.raw.wav`, `ID.receipt.json`, and `ID.speed-X.wav` when the gain is not 1×. The receipt stores only the request summary, voice, character count, file names, audio digest, and measurement results; no JWT, identity information, or signed URLs. The user's text stays in its own source txt/manifest; the receipt does not duplicate the full text.
 
-原始 WAV 已保存但处理失败时，再运行同一命令从原始 WAV 继续，不收费重生成。存在无法校验的遗留文件时停止，先检查或选新目录，不自动清理文件。分享本 skill 时不要将这些产物一并压缩进去。
+If the raw WAV has been saved but processing failed, run the same command again to continue from the raw WAV — no charge for regeneration. If there are legacy files that cannot be verified, stop: inspect them first or choose a new directory; do not clean up files automatically. When sharing this skill, do not bundle these artifacts into the archive.
 
-输出目录有 `.paean-tts.lock` 防止同一批次并发重复调用。如果进程被强制终止留下锁，先确认没有仍在运行的生成进程，再由用户/代理处理这个确切的锁文件；不要自动删除锁、删除输出目录或换目录重生成整个批次。
+The output directory contains `.paean-tts.lock` to prevent duplicate concurrent invocations of the same batch. If a process is force-killed and leaves a lock behind, first confirm that no generation process is still running, then have the user/agent handle that exact lock file; do not automatically delete the lock, delete the output directory, or switch directories to regenerate the whole batch.
 
-## 错误与停止条件
+## Errors and retry limits
 
-| 结果 | 行动 |
+| Result | Action |
 |---|---|
-| 无凭据 / 已过期 | 请用户在自己的客户端登录；不创建账号、不打印 token。 |
-| 401 / 403 | 停止，报告登录或权限问题；不切换其他账号尝试。 |
-| 400 / 413 | 检查 text、voice、分段长度；不重试同一坏输入。 |
-| 429 | 停止批次，等待平台允许后由用户/任务决策继续，不并发刷重试。 |
-| 5xx / 网络失败 | 只对未完成段落最多手动重试一次；请求可能已计费。 |
-| 非预期媒体域名 / 重定向 | 停止，核实平台实际返回域名后再调整 allowlist；不带 JWT 跟随。 |
-| 文件摘要不匹配 / id 冲突 | 保留全部文件，排查或使用新目录；不覆盖。 |
+| No credentials / expired | Ask the user to log in on their own client; do not create accounts or print the token. |
+| 401 / 403 | Stop and report a login or permission problem; do not switch to another account to try. |
+| 400 / 413 | Check text, voice, and segment length; do not retry the same bad input. |
+| 429 | Stop the batch; after the platform allows it, the user/task decides whether to continue — do not hammer retries concurrently. |
+| 5xx / network failure | Manually retry at most once, only for segments that did not complete; the request may already have been billed. |
+| Unexpected media domain / redirect | Stop, verify the domain the platform actually returns, then adjust the allowlist; do not follow without the JWT. |
+| File digest mismatch / id conflict | Keep all files and investigate, or use a new directory; do not overwrite. |
 
-脚本固定 Paean 官方 API origin，不接受任意 API URL，防止误把登录态发往第三方。媒体仅接受 HTTPS 的 Alibaba OSS / Google Cloud Storage 已验证主机范围；历史 Alibaba HTTP URL 仅在匹配 allowlist 时升级为 HTTPS。网络请求有超时、大小上限，禁止重定向，媒体 GET 没有认证头。
+The script pins the official Paean API origin. Only verified Alibaba OSS and Google Cloud Storage hosts can serve media over HTTPS. A legacy Alibaba HTTP URL is upgraded to HTTPS only when its host matches the allowlist. Requests have timeouts and size limits, reject redirects, and omit authorization headers for media downloads.
 
-## 成品检查
+## Verify the audio
 
-速度 1 表示保存原音频；其他速度要求本机 `ffmpeg`，使用 `atempo` 而非改采样率，不会同时升降音高。为简洁，CLI 不自动剪停顿、做降噪、拼接镜头、加 BGM 或重编码视频。它们属于下一步制作，应按具体任务选择。
+At speed 1 the CLI saves the original audio. For other speeds, it uses local `ffmpeg` and the `atempo` filter to preserve pitch. Choose any further production steps for the task: trimming pauses, denoising, editing shots, adding music or re-encoding the video.
 
-`ffprobe` 可用于额外检查时长、声道、采样率；`ffmpeg -v error -i FILE -f null -` 可全量解码检查。主观听感、口音、专名读法与抑扬仍须试听。配乐混音应在人声出现时适当降低 BGM，避免剪掉尾字；流媒体混音可按交付要求选择响度目标，不能把某个 LUFS 数值当平台接口要求。
+Use `ffprobe` to inspect duration, channels and sample rate. Use `ffmpeg -v error -i FILE -f null -` to check that the full file decodes. Listen for accent, pronunciation of names and intonation. Lower background music under speech and preserve the ends of words. Choose a loudness target for the actual delivery format. The API does not mandate a LUFS value.

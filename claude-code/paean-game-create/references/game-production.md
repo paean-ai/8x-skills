@@ -90,7 +90,7 @@ control reachable. If the invitation appears during play, the first move or pick
 card should both dismiss it and perform that action once. Keep follow and tip entries available
 from the in-game menu. Close the game's overlay on activation so returning from the native panel
 leaves the next move available even if the host never sends a callback. Run the applicable
-[first-input and native-return checks on the final ZIP](../../paean-convert-to-rednote/reference/optional-entry.md#送审前复测).
+[first-input and native-return checks on the final ZIP](../../paean-convert-to-rednote/reference/optional-entry.md#retest-before-submitting-for-review).
 
 ## Keep the UI compact and clear
 

@@ -1,14 +1,14 @@
-/* 互动广告桥接层 —— 在广告容器里提供统一的"退出到商店"入口。
- * 各广告网络的 API 不同，这里全部防御性探测，命中哪个用哪个。
- * 本文件不依赖游戏内部实现，只挂一个全局 AdBridge。 */
+/* Interactive ad bridge layer — provides a unified "exit to store" entry point inside the ad container.
+ * Each ad network has a different API, so all of them are probed defensively here; whichever one is hit gets used.
+ * This file does not depend on the game's internal implementation; it only attaches a global AdBridge. */
 (function (w, d) {
   'use strict';
   var fired = false;
 
-  /* ── 语言：广告素材统一英文 ──
-   * 这段必须在 <head> 里、任何游戏模块之前执行：i18n 模块在 import 时就读存储/设备语言。
-   * 作品的取值方式不一：有的读 navigator.language，有的读一个存储键。
-   * 这里把配置里列出的键全部预置成目标语言，并钉死 documentElement.lang。 */
+  /* ── Language: ad creatives use English uniformly ──
+   * This must run inside <head>, before any game module: the i18n module reads the stored/device language at import time.
+   * Works obtain the value in different ways: some read navigator.language, some read a storage key.
+   * Here every key listed in the config is preset to the target language, and documentElement.lang is pinned. */
   (function forceLang() {
     var L = w.AD_LANG;
     if (!L || !L.lang) return;
@@ -17,7 +17,7 @@
       var k = L.storageKeys[i];
       try {
         if (typeof k === 'string') localStorage.setItem(k, L.lang);
-        else if (k && k.key) {                       // JSON 形态：{ key:'x.settings', field:'lang' }
+        else if (k && k.key) {                       // JSON form: { key:'x.settings', field:'lang' }
           var cur = {};
           try { cur = JSON.parse(localStorage.getItem(k.key) || '{}') || {}; } catch (e2) { cur = {}; }
           cur[k.field || 'lang'] = L.lang;
@@ -31,26 +31,26 @@
     return (w.AD_STORE_URL) || 'https://play.google.com/store/apps/details?id=gg.x8.app';
   }
 
-  /** 统一的 CTA：把用户送到商店。多网络防御探测，只触发一次。 */
+  /** Unified CTA: sends the user to the store. Defensive probing across multiple networks, fires only once. */
   function exit(reason) {
     if (fired) return;
     var url = storeUrl();
-    // 只有在确认某条退出通道真的接管之后才上锁；否则允许用户再点一次。
-    // （早置 fired 会导致 window.open 被拦截时整个 CTA 失效）
+    // The lock is only applied after confirming that an exit channel has actually taken over; otherwise the user is allowed to click again.
+    // (Setting fired early would make the whole CTA fail if window.open gets blocked)
     function done() { fired = true; try { if (w.AdBridge.onExit) w.AdBridge.onExit(reason || 'cta'); } catch (e) {} }
-    // 1) MRAID（多数可玩广告容器，含 Google App campaign playable）
+    // 1) MRAID (most playable ad containers, including Google App campaign playables)
     try { if (w.mraid && typeof w.mraid.open === 'function') { w.mraid.open(url); done(); return; } } catch (e) {}
     // 2) Google Display / Studio ExitApi
     try { if (w.ExitApi && typeof w.ExitApi.exit === 'function') { w.ExitApi.exit(); done(); return; } } catch (e) {}
-    // 3) Meta Playable（便于同素材复用到 FB/IG）
+    // 3) Meta Playable (convenient for reusing the same creative on FB/IG)
     try { if (w.FbPlayableAd && typeof w.FbPlayableAd.onCTAClick === 'function') { w.FbPlayableAd.onCTAClick(); done(); return; } } catch (e) {}
-    // 4) 传统 clickTag
+    // 4) Traditional clickTag
     try { if (typeof w.clickTag === 'string' && w.clickTag) { if (w.open(w.clickTag, '_blank')) { done(); return; } } } catch (e) {}
-    // 5) 兜底：被拦截则不上锁，用户可再点
+    // 5) Fallback: if blocked, no lock is applied and the user can click again
     try { if (w.open(url, '_blank')) done(); } catch (e) {}
   }
 
-  /** 容器就绪（MRAID 有 loading → default 的生命周期）。 */
+  /** Container ready (MRAID has a loading → default lifecycle). */
   function whenReady(cb) {
     try {
       if (w.mraid && typeof w.mraid.getState === 'function') {
@@ -60,8 +60,8 @@
     cb();
   }
 
-  // 试玩计时的起点。默认为页面挂载，但导演层进入真实可玩状态时应调用 markPlayStart()
-  // 覆盖它 —— 否则加载慢、先看演示、被面板阻塞都会吃掉用户的试玩时间。
+  // The starting point of the playtime clock. Defaults to page mount, but the director layer should call markPlayStart() when it enters a genuinely playable state.
+  // Override it — otherwise slow loading, watching the demo first, or being blocked by a panel will all eat into the user's playtime.
   var playStart = 0;
   function markPlayStart() { playStart = Date.now(); try { if (w.AdBridge.onPlayStart) w.AdBridge.onPlayStart(); } catch (e) {} }
   function playElapsed() { return playStart ? Date.now() - playStart : 0; }
@@ -70,7 +70,7 @@
                  markPlayStart: markPlayStart, playElapsed: playElapsed, onPlayStart: null,
                  hasPlayStarted: function () { return !!playStart; } };
 
-  // 广告容器里禁掉可能触发系统 UI 的手势
+  // Disable gestures in the ad container that could trigger system UI.
   d.addEventListener('contextmenu', function (e) { e.preventDefault(); }, { passive: false });
   d.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
 })(window, document);

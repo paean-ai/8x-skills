@@ -1,4 +1,4 @@
-/* 广告态覆盖层：常驻 CTA + 到时强制 CTA。视觉与游戏本体解耦。 */
+/* Ad-state overlay: persistent CTA + forced CTA on timeout. Visually decoupled from the game itself. */
 #ad-cta {
   position: fixed; left: 50%; transform: translateX(-50%);
   bottom: max(14px, env(safe-area-inset-bottom, 0px));
@@ -31,7 +31,7 @@
   background: linear-gradient(180deg,#7fe8c4,#35c79a); cursor: pointer;
 }
 
-/* 广告导演层：自动演示 → 交还控制权的提示 */
+/* Ad director layer: auto demo → prompt handing control back */
 #ad-turn {
   position: fixed; left: 50%; top: 42%; transform: translate(-50%,-50%);
   z-index: 2147483000; pointer-events: none;

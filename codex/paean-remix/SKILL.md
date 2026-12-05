@@ -1,6 +1,6 @@
 ---
 name: paean-remix
-description: Remix one or more published Paean Apps Square games into a brand-new game. Downloads each source game's project files by hash and scaffolds a new project with a multi-parent remix graph. Use when the user asks to remix, fork, combine, or mash up published clide.app / Paean Apps Square games (e.g. "remix hash1 hash2", "用 hash1 的玩法 + hash2 的美术做个新游戏"). Pairs with the 8x.gg MCP server (find_app / read_app_file) for finding and studying apps before cloning anything.
+description: Remix one or more published Paean Apps Square games into a new game. Download source projects by hash and scaffold a multi-parent remix graph. Use for remixing, forking, combining or studying published clide.app games with the 8x.gg MCP tools find_app and read_app_file.
 ---
 
 # Paean Remix (Codex)

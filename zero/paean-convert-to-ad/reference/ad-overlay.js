@@ -1,15 +1,15 @@
-/* 广告态 UI：常驻 CTA、到时结束卡。与游戏逻辑零耦合，只读时间、只调 AdBridge。 */
+/* Ad-state UI: persistent CTA, end card when time is up. Zero coupling with game logic; it only reads time and calls AdBridge. */
 (function (w, d) {
   'use strict';
   var CFG = w.AD_CONFIG || {};
-  var PLAY_MS = CFG.playMs || 30000;      // 允许试玩多久后强制结束卡
+  var PLAY_MS = CFG.playMs || 30000;      // How long play is allowed before the end card is forced.
   var CTA_TEXT = CFG.ctaText || 'Play Free';
   var END_TITLE = CFG.endTitle || 'Keep playing in 8x';
   var END_SUB = CFG.endSub || 'Thousands of playable AI mini-apps. Free, no sign-up.';
-  // 自动跳过开场剧情等前置面板。可玩广告必须几秒内进核心玩法。
-  // 配置成选择器数组，命中即点击；持续观察 DOM，最多生效 AUTOSKIP_MS 毫秒。
+  // Automatically skip pre-panels such as opening storylines. Playable ads must reach the core gameplay within a few seconds.
+  // Configure as a selector array; click on the first match. Keep observing the DOM, active for at most AUTOSKIP_MS milliseconds.
   var AUTOSKIP = CFG.autoSkip || [];
-  // 0 = 不设上限。一次性面板可能因加载慢而晚出现，过早停止轮询会让用户卡在面板里。
+  // 0 = no upper limit. One-off panels may appear late due to slow loading; stopping polling too early would leave the user stuck in a panel.
   var AUTOSKIP_MS = CFG.autoSkipMs != null ? CFG.autoSkipMs : 0;
 
   function el(tag, attrs, html) {
@@ -19,7 +19,7 @@
     return n;
   }
 
-  /** 隐藏语言切换等在广告里只会添乱的控件。 */
+  /** Hide controls such as language switching that only cause trouble inside an ad. */
   function hideChrome() {
     var sels = (w.AD_LANG && w.AD_LANG.hideSelectors) || [];
     for (var i = 0; i < sels.length; i++) {
@@ -29,12 +29,12 @@
 
   function mount() {
     hideChrome();
-    // 没有导演层的作品（纯 DOM 跳过）不会调 markPlayStart，
-    // 此时退化为挂载即计时，而不是等 20 秒兜底再开始。
+    // Works without a director layer (pure DOM skipping) won't call markPlayStart,
+    // so it degrades to timing from mount, instead of waiting for the 20-second fallback before starting.
     try {
       if (!w.AD_DIRECTOR && w.AdBridge && !w.AdBridge.hasPlayStarted()) w.AdBridge.markPlayStart();
     } catch (e) {}
-    w.setInterval(hideChrome, 800);   // 面板可能晚挂载
+    w.setInterval(hideChrome, 800);   // Panels may mount late.
     var cta = el('button', { id: 'ad-cta', type: 'button' }, CTA_TEXT);
     cta.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); w.AdBridge.exit('cta'); });
     d.body.appendChild(cta);
@@ -47,13 +47,13 @@
     end.appendChild(btn);
     d.body.appendChild(end);
 
-    // 结束卡从「真实可玩」开始计时，不是页面挂载。导演层调 AdBridge.markPlayStart()
-    // 标记起点；没有导演层的作品退化为挂载即计时。
+    // The end card is timed from "genuinely playable", not from page mount. The director layer calls AdBridge.markPlayStart().
+    // Marks the starting point; works without a director layer degrade to timing from mount.
     if (PLAY_MS > 0) startEndTimer(end);
     if (AUTOSKIP.length) startAutoSkip();
   }
 
-  /** 结束卡计时：等到真实可玩状态出现后才开始走表。 */
+  /** End-card timer: the clock starts only after the truly playable state appears. */
   function startEndTimer(end) {
     var B = w.AdBridge;
     function arm() { w.setTimeout(function () { end.classList.add('show'); }, PLAY_MS); }
@@ -62,11 +62,11 @@
     var t0 = Date.now();
     var iv = w.setInterval(function () {
       if (B.hasPlayStarted()) { w.clearInterval(iv); arm(); }
-      else if (Date.now() - t0 > 20000) { w.clearInterval(iv); arm(); }   // 兜底，避免永不收尾
+      else if (Date.now() - t0 > 20000) { w.clearInterval(iv); arm(); }   // Fallback, to avoid never finishing
     }, 200);
   }
 
-  /** 反复扫描配置的选择器并点击，直到超时（AUTOSKIP_MS=0 表示不限）。对 DOM 结构变化容错。 */
+  /** Repeatedly scan the configured selectors and click, until timeout (AUTOSKIP_MS=0 means no limit). Tolerant of DOM structure changes. */
   function startAutoSkip() {
     var t0 = Date.now(), seen = 0;
     function sweep() {

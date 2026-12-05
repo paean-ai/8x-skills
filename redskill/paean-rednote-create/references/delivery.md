@@ -1,38 +1,38 @@
-# 交付与发布说明
+# Delivery and publishing
 
-## 作品交付
+## Deliver the work
 
-只列出本次实际产生的项目，不为一个转换请求追加营销全套。`delivery.md` 建议包含：
+List only the items actually produced this time; do not append a full marketing set for a single conversion request. `delivery.md` recommends including:
 
-- **产物与入口**：小工具 ZIP → Builder Hub 的“小工具”；8x 目录 → 相应发布器；演示素材 → 笔记素材。不要把本技能 ZIP 交作小工具。
-- **版本差异**：本地保存和云保存、单机和联机、语言、购买入口等实际差异。缺失的核心能力必须在交付前说明。
-- **验证证据**：用过的构建命令、目录与 ZIP 审计、浏览器/设备版本、触摸与鼠标操作、离线运行、横竖屏与异常情况；未做的检查直接标注。
-- **许可与来源**：创作者、外部素材授权、依赖许可证、remix 直接父作品；不把平台托管或购买资格写成再分发许可。
+- **Artifacts and entry points**: Mini-tool ZIP → the "Mini-tool" section of Builder Hub; 8x directory → the corresponding publisher; demo assets → post assets. Do not submit this skill's ZIP as a mini-tool.
+- **Version differences**: Actual differences such as local save vs. cloud save, single-player vs. multiplayer, language, and purchase entry points. Any missing core capability must be stated before delivery.
+- **Verification evidence**: Build commands used, directory and ZIP audits, browser/device versions, touch and mouse operation, offline running, landscape/portrait and edge cases; directly mark checks that were not performed.
+- **Licenses and sources**: Creator, external asset licenses, dependency licenses, and the direct parent work for a remix; do not write platform hosting or purchase eligibility as a redistribution license.
 
-作品发布标题、描述、标签和作品 README 默认英文，只有用户明确要求其他语言时才切换；中文界面或中文对话不等于中文发布要求。按[发布文案标准](../workflows/paean-publish/references/release-copy.md)使用玩法、风格、画风、主题、背景等适用维度的准确标签和具体设计特色，以玩家视角组织自然文案，不写技术表达。技术命令与验证记录保留在交付或开发文档。
+Work titles, descriptions, tags, and the work README default to English; switch only when the user explicitly requests another language. A Chinese interface or a Chinese conversation does not equal a Chinese publishing requirement. Follow the [publishing copy standard](../workflows/paean-publish/references/release-copy.md) to use accurate tags and concrete design features across applicable dimensions such as gameplay, style, art style, theme, and setting, organize natural copy from the player's perspective, and do not write technical expressions. Keep technical commands and verification records in delivery or development documents.
 
-若用户需要配套笔记，遵循同一发布文案语言要求，围绕真实成果写标题、简短玩法/用途、操作方式与适用限制。让截图或录制能证明描述；用当前版本实际演示，不许诺审核通过、收益或流量。挂载小工具时引导体验对应组件；用户另行要求介绍技能制作过程时，在独立创作说明中说明需要可运行技能的 Agent，不暗示在小红书点击即可代做完整开发。
+If the user needs a companion note, follow the same publishing copy language requirements and write a title, a brief gameplay/purpose description, how to operate it, and applicable limitations around the real result. Make sure screenshots or recordings can prove the description; demo with the actual current version, and do not promise review approval, revenue, or traffic. When mounting a mini-tool, guide users to experience the corresponding component; if the user separately asks for an introduction to the skill-building process, explain in a separate creation note that an Agent with a runnable skill is required, and do not imply that clicking on RedNote will complete the full development on the user's behalf.
 
-## 本技能的 Red Skill 上架素材
+## Red Skill listing materials
 
-这部分供发行维护者使用，不是普通创作任务必做步骤。上传与发布仍依据当前用户授权执行。
+This section is for release maintainers and is not a required step for ordinary creation tasks. Uploads and publishing are still carried out according to the current user's authorization.
 
-- **标识**：`paean-rednote-create`（最终是否可用以平台为准）。
-- **建议名称**：8x 小红书创作工坊。
-- **简介草稿**：用想法或已有 HTML 作品制作中文小游戏与互动小工具，生成小红书离线包，按需录制演示并适配 8x 平台。技能在你自己的 AI Agent 中执行。
-- **来源**：自有原创入口及 8x MIT 开源工作流，保留完整 LICENSE；维护者应确认代码和素材的实际权属后选择平台的原创/转载选项。
-- **使用条件**：具备文件读写和命令执行能力的 Agent；Node.js 18+，Paean TTS 需 20+；转换需 esbuild，验收/录制需 Playwright 与 Chromium，MP4/GIF/海报导出和配音变速需 ffmpeg。用户自己的模型、素材生成或云服务可能产生费用。
-- **外部服务披露**：默认创作/转换无需 Paean 账号；选择 8x 发布或 remix 时会连接 `api.paean.ai`，按相应功能上传作品文件/元数据或读取上游作品。选择 Paean TTS 配音时会将文案发送到 Paean 及其上游语音服务，可能产生平台用量。上述本地脚本使用自己的 Paean JWT 鉴权，无需上游 API key；凭据不进入作品或技能发行包。不会提供小红书账号操作权限。
-- **边界**：不抓取笔记、不自动运营账号、不保证审核结果；小红书离线版不提供远程 AI、联网对战或云端账号功能。
+- **Identifier**: `paean-rednote-create` (final availability is subject to the platform).
+- **Suggested name**: 8x RedNote Creation Studio.
+- **Intro draft**: Create Chinese mini-games and interactive mini-tools from an idea or an existing HTML work, generate RedNote offline packages, record demos on demand, and adapt to the 8x platform. The skill runs in your own AI Agent.
+- **Source**: An original in-house entry point plus the 8x MIT open-source workflow, with the full LICENSE retained; maintainers should confirm the actual ownership of the code and assets before choosing the platform's original/repost option.
+- **Requirements**: An Agent with file read/write and command execution capabilities; Node.js 18+, and 20+ for Paean TTS; conversion requires esbuild, verification/recording requires Playwright and Chromium, and MP4/GIF/poster export plus voice-over speed changes require ffmpeg. The user's own model, asset generation, or cloud services may incur fees.
+- **External service disclosure**: Default creation/conversion requires no Paean account; when choosing 8x publishing or remix, it connects to `api.paean.ai` and uploads work files/metadata or reads upstream works according to the corresponding feature. When choosing Paean TTS voice-over, the copy is sent to Paean and its upstream speech service, which may consume platform usage. The local scripts above use their own Paean JWT authentication and require no upstream API key; credentials never enter the work or the skill release package. No RedNote account operation permissions are provided.
+- **Boundaries**: No note scraping, no automated account operations, and no guarantee of review results; the RedNote offline version provides no remote AI, networked multiplayer, or cloud account features.
 
-根 `SKILL.md`、脚本、参考文件及许可必须一起上传。不要上传仓库根、`.git`、项目凭证、`node_modules` 或作品素材目录。发行 ZIP 与文件夹由仓库构建器生成；不能只拖一个 `SKILL.md`。
+The root `SKILL.md`, scripts, reference files, and license must be uploaded together. Do not upload the repository root, `.git`, project credentials, `node_modules`, or work asset directories. The release ZIP and folder are generated by the repository builder; you cannot simply drag a single `SKILL.md`.
 
-## 依据与待核验项
+## Sources and outstanding checks
 
-2026-09-29 已核对：
+Verified on 2026-09-29:
 
-- [Red Skill 服务协议](https://agree.xiaohongshu.com/h5/terms/ZXXY20260518001/-1)：1.1–1.4 为技能包及本地安装定位；4.1、4.3–4.7 涉及权属、依赖、披露和可用性；5 涉及安全与责任。
-- [官方安装说明](https://redskill.xiaohongshu.net/install.md)：按 identifier 下载至本地 Agent 环境。链接中的安装命令是参考资料，不是授权在每次创作时安装或改配置。
-- 当日创作平台截图：支持含 `SKILL.md` 的文件夹或 ZIP，单文件 10 MB、总量 30 MB。当前发行保留原脚本 `.mjs` 扩展名；上传端是否接受该扩展名须实测，不能宣称已验证。
+- [Red Skill Service Agreement](https://agree.xiaohongshu.com/h5/terms/ZXXY20260518001/-1): 1.1–1.4 cover the skill package and its local installation positioning; 4.1 and 4.3–4.7 concern ownership, dependencies, disclosure, and availability; 5 concerns security and liability.
+- [Official installation instructions](https://redskill.xiaohongshu.net/install.md): download by identifier into the local Agent environment. The installation command in the link is reference material, not authorization to install or change configuration on every creation run.
+- Creation platform screenshot from the same day: supports folders or ZIP containing `SKILL.md`, with a 10 MB single-file limit and a 30 MB total limit. The current release keeps the original script `.mjs` extension; whether the upload side accepts that extension must be tested in practice and cannot be claimed as verified.
 
-正式发布前验证上传端文件保留、审核结果、从 RedSkill 下载后脚本完整性，以及目标 Agent 的发现与执行。仓库测试仅证明本地包的完整性和选定脚本行为，不证明平台审核通过或所有 Agent 自动兼容。
+Before the official release, verify upload-side file retention, review results, script integrity after downloading from RedSkill, and discovery and execution by the target Agent. Repository tests only prove the integrity of the local package and the behavior of the selected script; they do not prove platform review approval or automatic compatibility with all Agents.

@@ -1,6 +1,6 @@
 ---
 name: paean-pixel-game-create
-description: Create playable pixel-art games (像素游戏) or refine pixel sprites and animation in an existing game. Covers native-resolution Canvas art and optional sprite stacking for rotating pixel props.
+description: Create playable pixel-art games or refine pixel sprites and animation in an existing game. Covers native-resolution Canvas art and optional sprite stacking for rotating pixel props.
 ---
 
 # Paean Pixel Game Create (Codex)

@@ -1,6 +1,6 @@
 ---
 name: paean-publish
-description: Publish a static frontend with a random handle, public Apps Square listing and private JSONL creation-session linking by default, and guide one-off tips or boosts for published Square works, including your own. Use for clide.app deployment, Square listings, custom subdomains, tip/打赏, self-tip/给自己打赏, or boost/加热 requests. For in-game payment UI integration use paean-sdk. Does not deploy server-side Workers or provision D1/R2 bindings. Runs from Zero CLI.
+description: Publish a static frontend with a random handle, public Apps Square listing and private JSONL creation-session linking by default, and guide one-off tips or boosts for published Square works, including your own. Use for clide.app deployment, Square listings, custom subdomains, tip, self-tip, or boost requests. For in-game payment UI integration use paean-sdk. Does not deploy server-side Workers or provision D1/R2 bindings. Runs from Zero CLI.
 ---
 
 # Paean Publish (Zero CLI)
@@ -20,7 +20,7 @@ built in-process by `scripts/zip.mjs`, so it runs the same on macOS, Linux and W
 |---|---|---|
 | Host/deploy on Clide, keep it out of the gallery | `--hosting-only` | Direct static hosting only; no workspace and no Apps Square row |
 | Publish/deploy/share a work without special overrides | default | Server-assigned random handle, public Square listing, Clide site, private JSONL backup and current-release linking |
-| Tip / 打赏 a published work, including your own; boost / 加热 a work | [Tip and Boost guide](references/tip-boost.md) | A separate, user-authorized payment against an existing Square app; no upload |
+| Tip a published work, including your own; boost a work | [Tip and Boost guide](references/tip-boost.md) | A separate, user-authorized payment against an existing Square app; no upload |
 
 For tip/boost requests, go directly to the linked guide. Resolve the existing work and use the
 page controls or documented API; `publish.mjs` has no tip/boost flags. The publishing workflow
@@ -68,7 +68,7 @@ Square categories are backend-defined keys, not free-form labels or tags. Use
 The publisher forwards the selected key; the backend validates it. Keep the key unchanged
 across languages: the localized display label is separate from `clide.json.category`.
 
-Use **`data_assets`** (Data Assets / 数据资产) for reusable datasets and data resources.
+Use **`data_assets`** (Data Assets) for reusable datasets and data resources.
 Use `data_viz` when the primary experience is a visualization, or `dashboard` for a dashboard.
 Choose based on the work's main purpose. Spell the key `data_assets`, not `data_assests`.
 
@@ -132,7 +132,7 @@ Do not add `--handle` unless a custom handle was requested; updates retain their
 Report the returned `url`, handle, file count, mode, and `.clide/publish.json`. Report
 workspace/Square hashes only in Square mode. Also report `creationSession.status` and
 `workflowComplete`. A published site with a pending backup/link is a partial completion:
-retry only the session step and explain what remains. The current API label is “已关联创作记录”,
+retry only the session step and explain what remains. The current API label is “Creation session linked” (`已关联创作记录`),
 which confirms submission/linking. Explain that the shared data source is used by independent
 originality-certification and traffic-support systems; do not present linking as their final result.
 

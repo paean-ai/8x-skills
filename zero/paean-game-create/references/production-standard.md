@@ -258,7 +258,7 @@ overlap heavily with ad-conversion readiness above; where they differ, the conta
   expensive shape in practice. A typical entry module builds the renderer, compiles shaders, reads
   the save, and only at the end calls `addEventListener` to wire the UI. HTML and CSS have already
   painted, so any throw in the middle leaves a complete, correct-looking screen on which nothing
-  responds — with no visible error. It reaches the market as *"页面按钮无法点击"*, which sends
+  responds — with no visible error. It reaches the market as “page buttons are unresponsive”, which sends
   everyone hunting an input bug that does not exist. Wire the UI **before** the expensive work, or
   wrap the boot sequence in `try/catch` and render a readable failure state.
 - **Treat WebGL as something that can simply be absent.** Reviewers and many desktop users run
@@ -287,7 +287,7 @@ overlap heavily with ad-conversion readiness above; where they differ, the conta
   a desktop browser narrowed to phone size. There the phone layout applies — the one that assumes a
   virtual stick and leaves no room for a keyboard legend — while the pointer is a mouse, so the
   stick stays `display: none`. The result is a screen with no controls at all: reviewers report it
-  as *"按钮无法点击"* and it genuinely cannot be played on the web. Use the layout breakpoint
+  as “buttons are unresponsive” and it genuinely cannot be played on the web. Use the layout breakpoint
   instead, e.g. `@media (pointer: coarse), (max-width: 820px), (max-height: 620px)`, and keep one
   live `matchMedia` as the single source of truth so orientation changes track it.
 - **Use one control owner across the target's event families.** Prefer Pointer Events for held

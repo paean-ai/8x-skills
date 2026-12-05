@@ -14,7 +14,7 @@ import { hostZones, validateZones, intersects } from './host-geometry.mjs'
 import { pathToFileURL } from 'node:url'
 import { execSync } from 'node:child_process'
 
-/* playwright 是 CJS，动态 import 会放在 default 上。 */
+/* playwright is CJS, so a dynamic import puts it on default. */
 const pick = (m) => (m && m.chromium) || (m && m.default && m.default.chromium)
 async function loadChromium(fromDir) {
   const roots = []
@@ -28,7 +28,7 @@ async function loadChromium(fromDir) {
     const g = execSync('npm root -g', { encoding: 'utf8' }).trim()
     const p = path.join(g, 'playwright', 'index.js')
     if (existsSync(p)) return pick(await import(pathToFileURL(p).href))
-  } catch (e) { /* 落到下面报错 */ }
+  } catch (e) { /* falls through to the error below */ }
   throw new Error('playwright not found. `npm i -D playwright && npx playwright install chromium`, or install it globally.')
 }
 

@@ -83,18 +83,18 @@ const sizeOf = (f) => fs.statSync(f).size;
 
 /** Flex gap fallback layer: Chrome 61 has no flex gap, so emit `html.no-flex-gap <sel> > * + *` margins. */
 export function gapFallbacks(text) {
-  /* 小工具 build: 回退层必须**按断点分别生成**，而且要看该断点下**最终生效**的 display。
+  /* Mini-tool build: the fallback layer must be **generated separately per breakpoint**, and it must look at the display that is **actually in effect** at that breakpoint.
    *
-   * 早先的实现有两个静默错误：
-   *   1) 只认"同一条规则里同时写了 display:flex 和 gap"。响应式写法通常在媒体查询里只覆盖
-   *      `gap:`（不重复 display），这些覆盖要么看不见、要么被拿去无条件套到所有断点上 ——
-   *      桌面拿到手机的间距，或反过来。
-   *   2) 生成的层平铺在样式表末尾、不带媒体查询，所以就算值取对了也会跨断点生效。
-   * 另有一个细节：`gap` 不给 `display:none` 的 flex item 留空档，但 `> * + *` 会照给
-   *      后继元素加 margin —— 窄屏隐藏图标后会凭空多出一段缩进。这里对该断点下
-   *      display 不是 flex 的选择器直接不发回退。
+   * The earlier implementation had two silent errors:
+   *   1) It only recognized rules that "declare display:flex and gap together in the same rule". Responsive styles usually override only
+   *      `gap:` inside a media query (without repeating display), so these overrides are either invisible, or get applied unconditionally to all breakpoints —
+   *      desktop gets the mobile spacing, or vice versa.
+   *   2) The generated layer is appended flat at the end of the stylesheet without media queries, so even when the value is correct it takes effect across breakpoints.
+   * There is one more detail: `gap` leaves no gap for `display:none`'s flex item, but `> * + *` still adds margin to
+   *      following elements — after the icon is hidden on a narrow screen, an extra stretch of indentation appears out of nowhere. Here, for selectors whose display at that breakpoint
+   *      is not flex, no fallback is emitted at all.
    */
-  const ctxs = new Map();            // 媒体查询前奏（'' = 基础层）→ Map<选择器, 状态>
+  const ctxs = new Map();            // Media query prelude ('' = base layer) → Map<selector, state>
   const re = /(@media[^{]+\{)|([^{}@]+)\{([^{}]*)\}|(\})/g;
   const stack = [];
   let m;
@@ -120,24 +120,24 @@ export function gapFallbacks(text) {
   const emit = (map, prelude) => {
     const lines = [];
     for (const [sel, own] of map) {
-      // 该断点下最终生效的状态 = 基础层 + 本断点覆盖
+      // The state that finally takes effect at this breakpoint = base layer + this breakpoint's overrides
       const b = base.get(sel) || {};
       const st = { ...b, ...own };
       if (!st.gap) continue;
       const sels0 = sel.split(',').map((x) => 'html.no-flex-gap ' + x.trim() + ' > * + *').join(', ');
       if (!/^(inline-)?flex$/.test(st.display || '')) {
-        /* 该断点下已经不是 flex 了（例如窄屏改成 display:block）。基础层那条 margin
-           不会自己消失，必须在这个断点里显式归零，否则会凭空多出一段缩进。 */
+        /* At this breakpoint it is no longer flex (e.g. narrow screens switch to display:block). That margin from the base layer
+           does not disappear on its own; it must be explicitly zeroed out in this breakpoint, otherwise an extra chunk of indentation appears out of nowhere. */
         if (prelude && /^(inline-)?flex$/.test(b.display || '')) lines.push(`${sels0} { margin-left: 0; margin-top: 0; }`);
         continue;
       }
       const parts = String(st.gap).split(/\s+/);
       const rowGap = parts[0], colGap = parts[1] || parts[0];
       const sels = sel.split(',').map((x) => 'html.no-flex-gap ' + x.trim() + ' > * + *').join(', ');
-      /* 只发真正需要的那一侧。多发一条 `margin-left: 0` 看似无害，实则会打掉子项自己写的
-         `margin: X auto` 居中（只剩另一侧 auto，元素被顶到容器一端）—— 页面不报错、
-         探针也扫不出来，只在 no-flex-gap 档整块偏到一边。默认值本来就是 0，不需要显式清零；
-         只有在**同一选择器换了主轴方向**时，才需要把上一个断点设过的那一侧归零。 */
+      /* Only emit the side that actually needs it. Emitting one extra `margin-left: 0` looks harmless, but it actually wipes out the one the child item wrote itself
+         `margin: X auto` centering (only the other side's auto is left, so the element gets pushed to one end of the container) — the page throws no error,
+         and probes can't detect it either; it only shows up in the no-flex-gap tier as a whole block shifted to one side. The default value is already 0, so there's no need to explicitly zero it out;
+         only when **the same selector changes its main-axis direction** do you need to zero out the side that was set in the previous breakpoint. */
       const flipped = prelude && base.get(sel) && /^(inline-)?flex$/.test((base.get(sel).display) || '')
         && (base.get(sel).dir === 'column') !== (st.dir === 'column');
       if (st.dir === 'column') {
@@ -145,9 +145,9 @@ export function gapFallbacks(text) {
         continue;
       }
       if (st.wrap === 'wrap') {
-        /* 换行容器不能只给 `> * + *` 发 margin-top —— 那样同一行里**第 1 项**没有上边距、
-           其余项有，一行之内就错开一个行距（不是"阶梯"，是第一项单独高出去）。
-           改用标准的负边距法：所有子项统一上边距，容器自身抵消掉多出来的那一份。 */
+        /* A wrapping container can't just be given margin-top on `> * + *` — that way **item 1** in the same row has no top margin while
+           the rest do, so within a single row they get offset by one line gap (not a "staircase", but item 1 sticking out higher on its own).
+           Switch to the standard negative-margin approach: give all child items a uniform top margin, and have the container itself cancel out the extra one. */
         const allKids = sel.split(',').map((x) => 'html.no-flex-gap ' + x.trim() + ' > *').join(', ');
         const conts = sel.split(',').map((x) => 'html.no-flex-gap ' + x.trim()).join(', ');
         lines.push(`${sels} { margin-left: ${colGap}; }`);
@@ -164,7 +164,7 @@ export function gapFallbacks(text) {
   const out = [emit(base, '')];
   for (const [prelude, map] of ctxs) {
     if (!prelude) continue;
-    // 只为"在这个断点里确实改了 gap / display / 方向 / 换行"的选择器重发
+    // Only re-emit for selectors that **actually changed gap / display / direction / wrapping in this breakpoint**
     const changed = new Map();
     for (const [sel, own] of map)
       if (own.gap || own.display || own.dir || own.wrap) changed.set(sel, own);
@@ -176,11 +176,11 @@ export function gapFallbacks(text) {
 /** Chrome 61 has no min()/max()/clamp(): emit a static declaration before each one.
  *  min(A, B) on width/height → "prop: A; max-prop: B" (A fluid, B the px cap); otherwise the px argument.
  *  max(A, B) → the px argument (+ min-prop); clamp(a, b, c) → the middle (fluid) argument. */
-/** 把值里**每一个** min()/max()/clamp() 换成静态回落值；nested 也处理。查不出就返回 null。 */
+/** Replace **every** min()/max()/clamp() in the value with a static fallback value; handle nested ones too. Return null if it can't be resolved. */
 function flattenMath(value) {
   let out = value, guard = 0;
   while (/\b(min|max|clamp)\(/.test(out)) {
-    if (++guard > 12) return null;                  // 防御畸形输入
+    if (++guard > 12) return null;                  // Defend against malformed input
     const next = nestedMathFallback(out);
     if (!next || next === out) return null;
     out = next;
@@ -193,7 +193,7 @@ export function cssMathFallbacks(text) {
     if (/^(--|font-family)/.test(prop) || /calc\([^)]*\b(min|max|clamp)\(/.test(value)) return all;
     const m = /^(min|max|clamp)\(([^()]*)\)$/.exec(value.trim());
     if (m) {
-      // 整个值就是一个扁平 math 函数：按属性语义给更贴切的回落（width/height 可用 min-/max- 配对）
+      // The whole value is a single flat math function: give a more fitting fallback according to the property's semantics (width/height can use a min-/max- pair)
       const fn = m[1], args = m[2].split(',').map((a) => a.trim());
       const px = args.find((a) => /px$/.test(a));
       let fallback = '';
@@ -207,22 +207,22 @@ export function cssMathFallbacks(text) {
       } else fallback = `${prop}:${px || args[0]};`;
       return pre + fallback + prop + ':' + value;
     }
-    /* 小工具 build: math 函数夹在 shorthand 里（padding: 36px clamp(24px,5vw,80px)）或嵌套时，
-       上面那条整值正则匹配不到。Chrome 61 不认 clamp()，**整条声明会被丢掉** ——
-       页面不会报错，只是内边距/间距整个消失，探针也看不出来。这里把值里每个 math 函数
-       逐个摊平成静态值，作为前置回落声明，再保留原声明给新内核。 */
+    /* Mini-tool build: when a math function is inside a shorthand (padding: 36px clamp(24px,5vw,80px)) or nested,
+       the whole-value regex above won't match it. Chrome 61 doesn't recognize clamp(), so **the entire declaration is dropped** —
+       the page won't throw an error; the padding/spacing simply disappears entirely, and the probe can't detect it either. Here we take each math function inside the value
+       and flatten it one by one into a static value as a fallback declaration placed before it, then keep the original declaration for newer engines. */
     const flat = flattenMath(value.trim());
     if (!flat || flat === value.trim()) return all;
     return pre + prop + ':' + flat + ';' + prop + ':' + value;
   });
 }
 
-/** PC 模拟器 injects --safe-area-inset-* instead of env(): wrap every env() so both work (cross-platform-h5 §3). */
+/** PC simulator injects --safe-area-inset-* instead of env(): wrap every env() so both work (cross-platform-h5 §3). */
 export function cssSafeArea(text) {
-  /* 小工具 build: 只改写声明里的 env()，**跳过 @supports 的条件部分**。
-     条件里的 env() 一旦被改写成 var(--x, env(...))，Chrome 61 认识 var()，
-     `@supports (padding: env(safe-area-inset-top))` 就恒为 true ——
-     作者写的特性检测静默失效，老内核会走进本该跳过的分支。 */
+  /* Mini-tool build: only rewrite env() inside declarations, **skip the condition part of @supports**.
+     Once the env() in a condition is rewritten to var(--x, env(...)), Chrome 61 recognizes var(),
+     so `@supports (padding: env(safe-area-inset-top))` is always true —
+     the author's feature detection silently fails, and old engines take the branch that was supposed to be skipped. */
   const rewrite = (chunk) => chunk.replace(
     /(?<!var\(--safe-area-inset-(?:top|bottom|left|right),\s*)env\(safe-area-inset-(top|bottom|left|right)(?:\s*,\s*([^)]+))?\)/g,
     (all, side, def) => `var(--safe-area-inset-${side}, env(safe-area-inset-${side}, ${def || '0px'}))`);
@@ -230,8 +230,8 @@ export function cssSafeArea(text) {
   let out = '', i = 0;
   const re = /@supports[^{]*/g; let m;
   while ((m = re.exec(text))) {
-    out += rewrite(text.slice(i, m.index));   // 普通区段照常改写
-    out += m[0];                              // @supports 条件原样保留
+    out += rewrite(text.slice(i, m.index));   // Regular sections are rewritten as usual
+    out += m[0];                              // @supports conditions are preserved as-is
     i = m.index + m[0].length;
   }
   return out + rewrite(text.slice(i));
@@ -326,9 +326,9 @@ function colorMixFallback(value) {
 /** Chrome 61 has neither dvh/svh/lvh nor nested math functions, and esbuild collapses the
  *  "same property twice" fallbacks authors write by hand. This runs AFTER the bundle, so the
  *  twin declaration it emits survives into the shipped CSS (css-compatibility §2, §4). */
-/* 小工具 build: Chrome 61 不认逻辑属性（margin-inline / padding-block / border-inline-start …）。
-   esbuild 只会拆 `inset`，其余原样输出 —— 整条声明在旧内核上被丢掉，页面不报错、只是间距没了。
-   本作只做 ltr，所以 inline→left/right、block→top/bottom 是等价的。 */
+/* Mini-tool build: Chrome 61 doesn't recognize logical properties (margin-inline / padding-block / border-inline-start …).
+   esbuild only splits `inset` and outputs the rest as-is — the whole declaration is dropped on old engines, the page doesn't error, the spacing is just gone.
+   This work only uses ltr, so inline→left/right and block→top/bottom are equivalent. */
 const LOGICAL_AXIS = { inline: ['left', 'right'], block: ['top', 'bottom'] };
 const LOGICAL_EDGE = { 'inline-start': 'left', 'inline-end': 'right', 'block-start': 'top', 'block-end': 'bottom' };
 
@@ -336,7 +336,7 @@ function logicalFallback(prop, value) {
   const m = /^(margin|padding|border|scroll-margin|scroll-padding)-(inline|block)(?:-(start|end))?$/.exec(prop);
   if (!m) return null;
   const [, base, axis, edge] = m;
-  // !important 要原样带到每条回落上，不能当成值的一部分参与拆分
+  // !important must be carried over verbatim onto each fallback, and must not be treated as part of the value during splitting
   let v = value.trim(), bang = '';
   const bm = /\s*!important\s*$/i.exec(v);
   if (bm) { bang = ' !important'; v = v.slice(0, bm.index).trim(); }
@@ -345,10 +345,10 @@ function logicalFallback(prop, value) {
     return base === 'border' ? `border-${side}:${v}${bang};` : `${base}-${side}:${v}${bang};`;
   }
   const [s1, s2] = LOGICAL_AXIS[axis];
-  // border-inline / border-block 的值是**一整条 border 简写**（宽度 样式 颜色），
-  // 不是"起始值 结束值"，绝不能按空格拆 —— 拆了会拼出 border-bottom:solid 这种垃圾。
+  // The value of border-inline / border-block is **a whole border shorthand** (width style color),
+  // not "start-value end-value"; you must never split it on spaces — splitting it produces garbage like border-bottom:solid.
   if (base === 'border') return `border-${s1}:${v}${bang};border-${s2}:${v}${bang};`;
-  // margin/padding 的简写才是 1 个值（两边相同）或 2 个值（起始/结束）
+  // It is the margin/padding shorthand that takes 1 value (both sides the same) or 2 values (start/end).
   const parts = v.split(/\s+/);
   const a = parts[0], b = parts.length > 1 ? parts[1] : parts[0];
   return `${base}-${s1}:${a}${bang};${base}-${s2}:${b}${bang};`;
@@ -377,7 +377,7 @@ export function cssLatePropertyFallbacks(text) {
 
 /** assets/config.js: build-time config on window[global] + flex-gap behaviour detection (css-compatibility §4). */
 export function configScript(global, config) {
-  return `// Build-time configuration for the 小红书小工具 container.
+  return `// Build-time configuration for the RedNote mini-tool container.
 window.${global} = ${JSON.stringify(config)};
 (function () {
   // Flex gap behaviour detection (Chrome 61 baseline has none): measure a real flex column.
@@ -436,34 +436,34 @@ export function selfCheck(dist) {
  *   html      index.html contents (must load ./assets/config.js then ./assets/app.js as classic scripts)
  */
 
-/* Chrome 61 基线补丁：产物统一前置这一段。
+/* Chrome 61 baseline patch: prepend this block to every build artifact.
  *
- * 起因：把晚于 Chrome 61 的全局删掉再加载产物，54 个作品里有 15 个**当场启动失败** ——
- * `Object.fromEntries`、`AbortController`、`flatMap`、`roundRect` 是重灾区，
- * 而且多半在模块顶层或启动链上，后果是白屏/永停 loading，不是"某个功能坏了"。
- * 三档 Playwright 跑的是现代 Chromium，永远照不出这一层。
+ * The trigger: after removing all globals that postdate Chrome 61 and then loading the artifact, 15 of the 54 works **failed to start on the spot** —
+ * `Object.fromEntries`, `AbortController`, `flatMap`, and `roundRect` are the worst-hit areas,
+ * and in most cases they sit at the module top level or on the startup chain, so the consequence is a white screen / loading that never finishes, not "one feature is broken".
+ * The three Playwright tiers run modern Chromium, which can never surface this layer.
  *
- * 全部按"原生存在就不动"写，只补缺的那几个；不改变现代内核上的行为。 */
+ * Everything is written as "leave it alone if it exists natively" and only fills in the few that are missing; behavior on modern engines is unchanged. */
 /* ---------------------------------------------------------------------------
- * 启动兜底 (assets/boot-guard.js)
+ * Startup fallback (assets/boot-guard.js)
  *
- * 市场上反复收到同一条缺陷描述：「小工具功能缺陷，可能是页面按钮无法点击」。
- * 实测复现出来的根因不是输入事件，而是**启动链上抛了未捕获异常**：
- * 这些作品的入口都是一整段顶层代码 —— 建渲染器、编译着色器、读存档、
- * 最后才 addEventListener 把 UI 接上。中间任何一步抛异常，模块就地中止，
- * HTML 早已渲染完毕，于是审核员看到的是「界面完整但一个按钮都点不动」，
- * 而且屏幕上没有任何提示，看起来就是功能缺失。
+ * The same defect report keeps coming in over and over: "mini-tool functional defect, possibly the page buttons can't be clicked".
+ * The root cause reproduced in testing isn't input events, but **an uncaught exception thrown on the startup chain**:
+ * The entry point of these works is one whole block of top-level code — create the renderer, compile the shaders, read the save data,
+ * and only at the end does it call addEventListener to wire up the UI. If any step in between throws, the module aborts right there,
+ * HTML has long finished rendering, so the reviewer sees "a complete interface where not a single button responds",
+ * and there is no indication on screen at all — it simply looks like missing functionality.
  *
- * 触发得最多的一步是 new THREE.WebGLRenderer()：审核机没有 GPU / GPU 在黑名单 /
- * 关了硬件加速时，WebGL 上下文创建失败直接抛异常。全量实测 56 个作品里有 21 个
- * 会因此变成死页面。
+ * The step that triggers this most often is new THREE.WebGLRenderer(): when the review machine has no GPU / the GPU is on a blacklist /
+ * hardware acceleration is turned off, WebGL context creation fails and throws an exception directly. In full-scale testing, 21 of the 56 works
+ * become dead pages because of this.
  *
- * 这里在**所有业务脚本之前**装一道兜底：启动窗口内出现未捕获异常，且页面确实
- * 停摆（rAF 不再出帧）时，把静默死锁换成一条看得懂的提示。
- * 只在「有异常」且「确实没在跑」时才显示，避免误伤正常作品。
+ * Here we install a fallback **before all business scripts**: if an uncaught exception occurs within the startup window and the page has indeed
+ * stalled (rAF no longer produces frames), replace the silent deadlock with an understandable message.
+ * Only show it when there is "an exception" and it is "genuinely not running", to avoid false positives on normal works.
  * --------------------------------------------------------------------------- */
-/* 入口包跑到最后才会执行到这一行。顶层抛异常时模块就地中止，这行就永远不会跑，
-   于是 boot-guard 能"精确"判定启动链断了 —— 不必再靠 rAF 之类的启发式。 */
+/* The entry bundle only reaches this line after running all the way to the end. When a top-level exception is thrown, the module aborts on the spot and this line never runs,
+   so boot-guard can "precisely" determine that the startup chain is broken — no more relying on heuristics such as rAF. */
 const APP_DONE_MARK = '\n;try{window.__minitoolAppDone=true}catch(e){}\n';
 
 const bootGuardSource = (needsWebGL) => `(function(){
@@ -471,11 +471,11 @@ const bootGuardSource = (needsWebGL) => `(function(){
   if (window.__minitoolBootGuard) return;
   window.__minitoolBootGuard = true;
 
-  var BOOT_WINDOW = 20000;   /* 启动窗口：之后的异常算运行期问题，不接管画面 */
-  var SETTLE = 1800;         /* 出错后再观察这么久，确认是不是真的停摆 */
+  var BOOT_WINDOW = 20000;   /* Startup window: exceptions after this point count as runtime issues and do not take over the screen */
+  var SETTLE = 1800;         /* Observe for this long after an error to confirm whether it has really stalled */
   var t0 = Date.now(), shown = false, frames = 0, checking = false;
 
-  /* 活性信号：真正跑起来的作品会持续产出动画帧；启动就挂掉的不会。 */
+  /* Liveness signal: works that actually run keep producing animation frames; those that crash at startup do not. */
   var raf = window.requestAnimationFrame;
   if (typeof raf === 'function') {
     window.requestAnimationFrame = function(cb){
@@ -490,7 +490,7 @@ const bootGuardSource = (needsWebGL) => `(function(){
 
   function paint(msg){
     if (shown) return;
-    /* 作品自己已经给出更具体的提示时，不要再盖一层 */
+    /* Do not layer another message on top when the work itself already provides a more specific one */
     if (document.querySelector('[role="alert"]')) { shown = true; return; }
     shown = true;
     try {
@@ -522,24 +522,24 @@ const bootGuardSource = (needsWebGL) => `(function(){
 
   function onFail(text){
     if (shown || checking) return;
-    if (Date.now() - t0 > BOOT_WINDOW) return;   /* 运行期异常不接管画面 */
-    /* 直接探一次 WebGL 比匹配异常文案可靠：异常可能来自被它带崩的下一行。 */
+    if (Date.now() - t0 > BOOT_WINDOW) return;   /* Runtime exceptions do not take over the screen */
+    /* Probing WebGL once directly is more reliable than matching error text: the error may come from the next line that it crashed. */
     var msg = (noWebGL() || /webgl|graphics context|gpu/i.test(String(text||''))) ? NOGL : GENERIC;
     checking = true;
     var mark = frames;
     setTimeout(function(){
       checking = false;
-      /* 入口包跑完了，而且还在出帧 = 作品活着，那条异常无关紧要，别打扰玩家。
-         入口没跑完 = 顶层序列中止，UI 永远接不上，无论画面动不动都要提示
-         （PixiJS 这类库的 ticker 在渲染器创建失败后仍会继续出帧，只看 rAF 会漏判）。 */
+      /* The entry bundle finished running and is still producing frames = the work is alive, that error is irrelevant, don't disturb the player.
+         The entry bundle didn't finish running = the top-level sequence aborted, the UI will never connect, a prompt must be shown regardless of whether the screen is updating
+         (A ticker in libraries like PixiJS keeps producing frames even after renderer creation fails, so checking only rAF will miss this.) */
       if (window.__minitoolAppDone && frames - mark > 2) return;
       paint(msg);
     }, SETTLE);
   }
 
-  /* 最常见、而且完全确定的一种失败：作品需要 WebGL，设备没有。
-     这里不等异常、不看 rAF —— 需要却没有就是跑不了，直接给一条准确的提示。
-     （PixiJS 这类库在渲染器创建失败后 ticker 仍会继续出帧，光靠活性判断会漏掉。） */
+  /* The most common and completely certain kind of failure: the work needs WebGL, and the device doesn't have it.
+     Here we don't wait for an error or check rAF — if it's needed but missing, it can't run, so just show an accurate prompt.
+     (A ticker in libraries like PixiJS keeps producing frames even after renderer creation fails, so relying solely on liveness detection will miss this.) */
   function checkWebGL(){ if (NEEDS_WEBGL && noWebGL()) paint(NOGL); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', checkWebGL);
   else checkWebGL();
@@ -606,8 +606,8 @@ const BASELINE_SHIM = `(function(){
       function (e) { return Promise.resolve(cb()).then(function () { throw e; }); }
     );
   });
-  /* globalThis 是 Chrome 71。第三方大库（PixiJS 等）大量使用，而它们常常用自己的
-     <script src> 更早执行 —— 所以垫片必须是页面里的第一个脚本，见下面 assets/baseline.js。 */
+  /* globalThis is Chrome 71. Major third-party libraries (PixiJS, etc.) use it extensively, and they often use their own
+     <script src> executes earlier — so the shim must be the first script on the page, see assets/baseline.js below. */
   if (typeof window.globalThis === 'undefined') {
     try { Object.defineProperty(window, 'globalThis', { value: window, writable: true, configurable: true }); }
     catch (e) { window.globalThis = window; }
@@ -627,8 +627,8 @@ const BASELINE_SHIM = `(function(){
     for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k)) o[k] = clone(v[k], seen);
     return o;
   };
-  /* AbortController：Three.js 的 DefaultLoadingManager 在模块顶层就 new 它。
-     本包不发网络请求，所以只要形状对、signal 能读能挂监听即可。 */
+  /* AbortController: Three.js's DefaultLoadingManager does new on it at the module top level.
+     This bundle doesn't make network requests, so as long as the shape is correct and signal can be read and have listeners attached, it's fine. */
   if (typeof window.AbortController !== 'function') {
     window.AbortSignal = window.AbortSignal || function AbortSignal() {};
     window.AbortController = function AbortController() {
@@ -648,9 +648,9 @@ const BASELINE_SHIM = `(function(){
       };
     };
   }
-  /* ResizeObserver（Chrome 64）：没法真正 polyfill（拿不到非窗口引起的尺寸变化），
-     但裸 new 会让整条启动链断掉。退化成"窗口 resize / 方向变化时回调一次"，
-     足够让依赖它做布局的代码活下来；真有原生实现时这段不生效。 */
+  /* ResizeObserver (Chrome 64): can't be truly polyfilled (can't detect non-window size changes),
+     but a bare new would break the entire startup chain. Degrade to "fire the callback once on window resize / orientation change",
+     enough to keep code that depends on it for layout alive; when a native implementation exists, this shim won't take effect. */
   if (typeof window.ResizeObserver !== 'function') {
     window.ResizeObserver = function ResizeObserver(cb) {
       var targets = [], self = this, timer = 0;
@@ -745,12 +745,12 @@ export async function buildMinitool(opts) {
   styleText += '\n/* ---- Chrome 61 baseline: flex-gap fallback (enabled by config.js behaviour detection) ---- */\n' + gapFallbacks(styleText) + '\n';
   styleText = cssLatePropertyFallbacks(styleText);
 
-  /* Chrome 61 上会**静默失效**的写法：页面不报错、探针也扫不出来，只是样式整条丢掉。
-     管线补不了的，至少在构建期说出来，别让它们悄悄上线。 */
+  /* Syntax that will **silently fail** on Chrome 61: the page throws no errors and the probe can't detect it either — the entire style rule is just dropped.
+     For things the pipeline can't patch, at least say so at build time — don't let them ship silently. */
   {
     const nag = [];
-    /* 先算出所有 @supports 块的范围：作者按提醒改成 @supports 分流之后就不该再报警 ——
-       修对了还唠叨，只会让人学会无视提醒。下面每条检查都复用这个豁免。 */
+    /* First compute the range of all @supports blocks: once the author has switched to @supports-based branching as advised, it should no longer warn —
+       Nagging after a correct fix only teaches people to ignore the warnings. Every check below reuses this exemption. */
     const supportsRanges = [];
     for (const sm of styleText.matchAll(/@supports[^{]*\{/g)) {
       let d = 1, k = sm.index + sm[0].length;
@@ -759,31 +759,31 @@ export async function buildMinitool(opts) {
     }
     const inSupports = (i) => supportsRanges.some(([a, b]) => i >= a && i < b);
 
-    // 1) 自定义属性里放 math：--x: max(...) 本身能存下，但 var(--x) 代入消费方时整条声明失效。
-    //    已经按建议用 @supports 分流的**不再唠叨** —— 修对了还报警只会让人学会无视提醒。
+    // 1) math inside a custom property: --x: max(...) can be stored as-is, but when var(--x) is substituted into the consumer, the whole declaration becomes invalid.
+    //    Cases already branched with @supports as suggested are **no longer nagged about** — warning after a correct fix only teaches people to ignore the warnings.
     for (const m of styleText.matchAll(/(--[\w-]+)\s*:\s*([^;{}]*\b(?:min|max|clamp)\([^;{}]*)/g)) {
       if (inSupports(m.index)) continue;
-      nag.push(`自定义属性 ${m[1]} 的值含 min/max/clamp —— Chrome 61 上引用它的声明会整条失效，请改用 @supports 升级写法`);
+      nag.push(`Custom property ${m[1]} uses min/max/clamp. Chrome 61 drops declarations that reference it. Provide a fallback and guard the enhancement with @supports.`);
     }
-    // 2) aspect-ratio：管线不处理（Chrome 88+），塌成内容高度
+    // 2) aspect-ratio: not handled by the pipeline (Chrome 88+), collapses to content height
     for (const m of styleText.matchAll(/(?:^|[;{\s])aspect-ratio\s*:/g)) {
-      if (inSupports(m.index)) continue;          // 已用 @supports 分流的不再唠叨
-      nag.push('用到 aspect-ratio（Chrome 88+），管线不降级 —— 老内核上会塌成内容高度，请自己兜一个固定高');
+      if (inSupports(m.index)) continue;          // No longer nagged about when already branched with @supports
+      nag.push('aspect-ratio requires Chrome 88+. The pipeline leaves it as written. Set a fallback height for older engines, which size the box to its content.');
       break;
     }
-    // 3) 其它在 Chrome 61 上整条/整规则失效、探针又扫不出来的写法
+    // 3) Other constructs that invalidate the whole declaration/rule on Chrome 61 but that the probe can't detect
     for (const m of styleText.matchAll(/overflow-wrap\s*:\s*anywhere/g)) {
       if (inSupports(m.index)) continue;
-      nag.push('用到 overflow-wrap:anywhere（Chrome 80+）—— 老内核整条丢掉，长词会顶破容器，改用 word-wrap:break-word（**不要用 word-break:break-all**，它会把英文单词从中间劈开，boards→boar/ds）');
+      nag.push('overflow-wrap:anywhere requires Chrome 80+. Older engines ignore it and long words may overflow. Use word-wrap:break-word. Avoid word-break:break-all, which can split ordinary words (boards into boar/ds).');
       break;
     }
     for (const m of styleText.matchAll(/:focus-visible/g)) {
       if (inSupports(m.index)) continue;
-      nag.push('用到 :focus-visible（Chrome 86+）—— 老内核**整条规则**失效（不只是这一个声明），焦点样式会消失，需另给 :focus 兜底');
+      nag.push(':focus-visible requires Chrome 86+. Older engines drop the entire selector rule. Provide a separate :focus rule for keyboard focus.');
       break;
     }
-    // 4) flex-wrap + gap：回退层的 `> * + *` 双向 margin 会把同一行后继元素逐格下推成阶梯。
-    //    注意按**选择器聚合**再判断 —— display:flex+gap 和 flex-wrap:wrap 常常分散在两条规则里。
+    // 4) flex-wrap + gap: the `> * + *` bidirectional margin in the fallback layer pushes each subsequent element on the same line down one step at a time, forming a staircase.
+    //    Note that you must **aggregate by selector** before deciding — display:flex+gap and flex-wrap:wrap are often spread across two separate rules.
     const bySel = new Map();
     for (const m of styleText.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const sel = m[1].trim();
@@ -796,34 +796,34 @@ export async function buildMinitool(opts) {
     }
     for (const [sel, v] of bySel)
       if (v.flex && v.gap && v.wrap)
-        nag.push(`选择器 ${sel.slice(0, 48)} 同时用了 flex-wrap:wrap 和 gap —— no-flex-gap 回退会排成阶梯，建议改 grid`);
+        nag.push(`Selector ${sel.slice(0, 48)} combines flex-wrap:wrap and gap. The no-flex-gap fallback can stagger rows. Consider grid.`);
     const uniq = [...new Set(nag)];
     if (uniq.length) {
-      console.log('CSS 基线提醒（不阻断构建，但请逐条确认）:');
+      console.log('CSS compatibility warnings (review each warning before release):');
       for (const n of uniq.slice(0, 12)) console.log('  - ' + n);
-      if (uniq.length > 12) console.log(`  … 另有 ${uniq.length - 12} 条`);
+      if (uniq.length > 12) console.log(`  … ${uniq.length - 12} more`);
     }
   }
   fs.writeFileSync(path.join(DIST, 'assets/style.css'), styleText);
 
   // 3. config.js (classic script, runs before app.js)
-  /* 垫片单独成文件并作为页面**第一个**脚本注入：拼在 app.js 前面是不够的 ——
-     用 copy 带过去的第三方库有自己的 <script src>，执行更早，它们里面的 globalThis
-     之类在老内核上会先一步 ReferenceError，页面全白。 */
+  /* The polyfill must be a standalone file injected as the page's **first** script: prepending it to app.js is not enough —
+     Third-party libraries brought in via copy have their own <script src> and execute earlier, so the globalThis inside them
+     and similar references will throw a ReferenceError first on old engines, leaving the page completely blank. */
   fs.writeFileSync(path.join(DIST, 'assets/baseline.js'), BASELINE_SHIM);
-  /* 作品到底需不需要 WebGL，构建期一眼就能看出来（产物 + copy 进来的第三方库）。
-     把结论烧进兜底脚本，运行期就不必猜了。 */
+  /* Whether a work actually needs WebGL is obvious at build time (from the output plus the third-party libraries brought in via copy).
+     Bake the conclusion into the fallback script so there's no need to guess at runtime. */
   const needsWebGL = (() => {
     const RE = /WebGLRenderer|WebGL2RenderingContext|getContext\s*\(\s*['"`](?:webgl2?|experimental-webgl)|pixi|THREE\.|babylon/i;
     const files = [path.join(DIST, 'assets/app.js')];
     for (const [, to] of opts.copy) { if (/\.js$/i.test(to)) files.push(path.join(DIST, to)); }
     for (const f of files) {
-      try { if (RE.test(fs.readFileSync(f, 'utf8'))) return true; } catch (e) { /* 读不到就当不需要 */ }
+      try { if (RE.test(fs.readFileSync(f, 'utf8'))) return true; } catch (e) { /* If it can't be read, treat it as not needed */ }
     }
     return false;
   })();
   fs.writeFileSync(path.join(DIST, 'assets/boot-guard.js'), bootGuardSource(needsWebGL));
-  if (needsWebGL) console.log('boot-guard: 已标记本作需要 WebGL，缺 WebGL 时会给出明确提示');
+  if (needsWebGL) console.log('boot-guard: this work requires WebGL; players see a message when WebGL is unavailable');
   fs.writeFileSync(path.join(DIST, 'assets/config.js'), configScript(opts.config.global, opts.config.values));
 
   // 4. static assets
@@ -833,11 +833,11 @@ export async function buildMinitool(opts) {
     fs.copyFileSync(path.join(SRC, from), dst);
   }
 
-  // 5. index.html（附第三方许可）
-  /* 容器只收 html/css/js/图片/字体/json —— `.txt` 进不了包，于是 vendor 的 LICENSE 文件
-     全被静默丢掉了。但 Three.js 这类 MIT 依赖要求"在软件的所有副本中附带版权与许可声明"。
-     esbuild 配了 legalComments:'none' 会剥掉 JS 注释，所以改把许可原文写进 index.html 的
-     HTML 注释：`.html` 是允许的扩展名，注释不影响渲染，审计也不会拦。 */
+  // 5. index.html (with third-party license)
+  /* The container only accepts html/css/js/images/fonts/json — `.txt` can't get into the package, so the vendor's LICENSE file
+     is all silently dropped. But MIT-licensed dependencies like Three.js require "the copyright notice and permission notice to be included in all copies of the Software".
+     esbuild with legalComments:'none' strips JS comments, so instead we write the license text into the
+     HTML comment of index.html: `.html` is an allowed extension, comments don't affect rendering, and audits won't block it either. */
   let indexHtml = opts.html;
   {
     const tag = '<script src="./assets/baseline.js"></script>\n'
@@ -845,7 +845,7 @@ export async function buildMinitool(opts) {
     const firstScript = indexHtml.search(/<script\b/i);
     if (firstScript >= 0) indexHtml = indexHtml.slice(0, firstScript) + tag + '\n' + indexHtml.slice(firstScript);
     else if (/<\/head>/i.test(indexHtml)) indexHtml = indexHtml.replace(/<\/head>/i, tag + '\n</head>');
-    else throw new Error('index.html 里既没有 <script> 也没有 </head>，无法注入基线垫片');
+    else throw new Error('Cannot inject compatibility shims: index.html needs a <script> tag or a closing </head> tag');
   }
   const licFiles = [];
   (function findLicenses(dir, depth) {
@@ -860,12 +860,12 @@ export async function buildMinitool(opts) {
   if (licFiles.length) {
     const blocks = licFiles.map((f) => {
       const rel = path.relative(SRC, f);
-      // HTML 注释里不能出现 `--`，否则会提前闭合注释
+      // `--` must not appear inside an HTML comment, otherwise it will close the comment prematurely
       const body = fs.readFileSync(f, 'utf8').trim().replace(/--+/g, (m) => '\u2013'.repeat(m.length));
       return `${rel}\n${'='.repeat(rel.length)}\n${body}`;
     });
     indexHtml = indexHtml.replace(/<\/body>/i,
-      `</body>\n<!-- 第三方许可 / THIRD-PARTY LICENSES\n\n${blocks.join('\n\n')}\n-->`);
+      `</body>\n<!-- THIRD-PARTY LICENSES\n\n${blocks.join('\n\n')}\n-->`);
     console.log(`third-party licenses inlined into index.html: ${licFiles.map((f) => path.relative(SRC, f)).join(', ')}`);
   }
   fs.writeFileSync(path.join(DIST, 'index.html'), indexHtml);
@@ -885,8 +885,8 @@ export async function buildMinitool(opts) {
 
   // 7. zip from inside dist (index.html at the zip root)
   fs.rmSync(ZIP, { force: true });
-  /* 用 scripts/zip.mjs 在进程内打包，不再调外部 `zip`：Windows 上没有这个命令，
-     而容器要求条目名一律用正斜杠、且不能夹带 __MACOSX / 点文件。 */
+  /* Use scripts/zip.mjs to package in-process instead of calling an external `zip`: this command doesn't exist on Windows,
+     and the container requires entry names to always use forward slashes and forbids bundling __MACOSX / dot files. */
   fs.writeFileSync(ZIP, createZip(
     files
       .map((f) => path.relative(DIST, f).split(path.sep).join('/'))

@@ -5,11 +5,13 @@ Portable agent skills for **building**, **publishing**, and **remixing** games o
 **Claude Code**, **Codex**, **Gemini CLI**, **Cursor**, **Antigravity**, and **DeepSeek Harness**
 (or any agent that can read a `SKILL.md` and run a Node script).
 
+Write skill descriptions, instructions, rubrics and reference guides in English. Preserve exact localized UI labels, test inputs and dialogue samples when their wording matters.
+
 For Xiaohongshu creators, the dedicated **[Red Skill edition](redskill/README.md)** combines
-a Chinese creation entry with the existing conversion, recording, SDK, publishing and remix
+an English-language creation guide with the existing conversion, recording, SDK, publishing and remix
 workflows in one installable package. It produces an offline mini-tool by default and adds an
 8x platform version when requested. Build it with `node scripts/build-redskill.mjs`; upload the
-generated skill ZIP to **Red Skill**, and generated *work* ZIPs to **小工具**.
+generated skill ZIP to **Red Skill**, and generated *work* ZIPs to **Mini-tools**.
 
 | Skill | What it does |
 |-------|--------------|
@@ -32,7 +34,7 @@ generated skill ZIP to **Red Skill**, and generated *work* ZIPs to **小工具**
 | **paean-sessions** | Privately back up real JSONL creation records with the project’s committed Git history and link them to the current owned app release; standalone submission and recovery, without platform sharing or training consent. |
 | **paean-remix** | Remix one or more published games into a new one. Clones the primary source (full assets) into the user's workspace, reads secondary sources through the 8x.gg MCP server, and scaffolds a project with a multi-parent remix graph (e.g. *h1 gameplay + h2 art + h3 theme*) so every upstream creator is credited exactly once. |
 
-For a player-directed cut, try `/paean-remix-demo <Square link> 从防守者视角演示这个版本新增的格挡，让观众看到反击是怎么打出来的`.
+For a player-directed cut, try `/paean-remix-demo <Square link> Show the new block from the defender’s perspective, then demonstrate the counterattack`.
 The child carries the shot code and can itself be remixed. Use `/paean-record-demo` to export a video of the same performance.
 
 For capability design, say `paean iap`, `paean iaa`, `paean net`, `paean rank`, or `paean ai`,
@@ -126,7 +128,7 @@ Exclude every `.git` directory and worktree `.git` file at any depth from publis
 delivery archives. Apply the exclusion in the packager or deployment ignore rules and check the
 final file list. Private JSONL submissions attach the committed project history using a native Git bundle
 when the selected project has commits. The public release excludes the Git directory and history files.
-For version review, try `/paean-work-score 给这个版本按十个维度打分，列出证据和未验证项`.
+For version review, try `/paean-work-score Score this revision across all ten dimensions and list the supporting evidence and unverified items`.
 
 ## Requirements
 
@@ -272,7 +274,7 @@ available in the environment where the agent actually runs.
 
 ## Speech during creation
 
-Say “use Paean TTS for this game's tutorial”, “给演示视频加中文旁白”, or `paean tts`.
+Say “use Paean TTS for this game's tutorial”, “add Mandarin narration to the demo video”, or `paean tts`.
 Create, Remix, Record Demo, and the Red Skill edition route fixed speech assets to
 [paean-tts](claude-code/paean-tts/SKILL.md). Dynamic in-app read-aloud uses
 [paean-sdk's AI guide](claude-code/paean-sdk/reference/design-ai.md#speech-with-paean-tts)
@@ -332,7 +334,7 @@ Clide URL because they have no Square listing. Dry-runs do not produce a publish
 
 ### Submit a creation record independently
 
-Use `paean-sessions` for “提交这个作品的 JSONL 创作记录做原创认证” or “补交创作备份”.
+Use `paean-sessions` for “submit this work’s JSONL creation record for an originality review” or “attach a missing creation backup”.
 It can upload a new private record or link an already ready asset without republishing:
 
 ```bash
@@ -346,8 +348,8 @@ opt into platform research sharing or model training.
 
 ### Tip and Boost an existing work
 
-Use `paean-publish` for “给这个作品打赏 100 credits”, “给我自己的作品打赏 100 credits”,
-or “给这个作品做一次 500 credits 的极速 Boost”, together with the actual work link.
+Use `paean-publish` for “tip this work 100 credits”, “tip my own work 100 credits”,
+or “give this work a 500-credit instant Boost”, together with the actual work link.
 These are example requests, not default spending amounts. You can also sign in and use
 **Tip** or **Boost** on `https://www.8x.gg/apps/{hashKey}`; no republish is needed.
 

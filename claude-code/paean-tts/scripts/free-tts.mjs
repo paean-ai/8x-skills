@@ -4,7 +4,7 @@
  *
  * Engine Priority (`--engine auto|qwen3|kokoro|paean`):
  *   1. `qwen3`  — Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16 (`qwen3-tts` via Apple Silicon MLX: 9 expressive speakers
- *                 `serena`, `vivian`, `uncle_fu`, `ryan`, `aiden`, `ono_anna`, `sohee`, `eric` [四川话], `dylan` [北京话]
+ *                 `serena`, `vivian`, `uncle_fu`, `ryan`, `aiden`, `ono_anna`, `sohee`, `eric` [Sichuanese], `dylan` [Beijingese]
  *                 + `--instruct` emotion/style control). Studio human-grade prosody, zero cost, 100% offline.
  *   2. `kokoro` — Kokoro-82M v1.1-zh 24kHz (`kokoro-tts` ONNX: 45 Chinese male `zm_009..zm_100` + 55 Chinese female
  *                 `zf_001..zf_099` + English `af_maple`, `af_sol`, `bf_vale`). Ultra-fast CPU/ONNX, zero cost, 100% offline.
@@ -12,7 +12,7 @@
  *
  * Usage:
  *   free-tts --list
- *   free-tts --text "放学铃后：校园通行证外传。" --out output.wav [--engine qwen3|kokoro|auto] [--voice serena|vivian|uncle_fu|ryan|zm_010|zf_001] [--instruct "温和沉静的叙事女声"] [--speed 1.05]
+ *   free-tts --text "After the dismissal bell: the campus pass goes viral." --out output.wav [--engine qwen3|kokoro|auto] [--voice serena|vivian|uncle_fu|ryan|zm_010|zf_001] [--instruct "A gentle, calm narrative female voice"] [--speed 1.05]
  *   free-tts --manifest segments.json --out audio_dir/ [--engine qwen3|kokoro|auto] [--voice serena] [--instruct "..."] [--speed 1.05]
  */
 import { execFileSync } from 'node:child_process';
@@ -107,7 +107,7 @@ function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
     console.log(
-      'Usage: free-tts --text "文本" --out output.wav [--engine auto|qwen3|kokoro] [--voice serena|vivian|uncle_fu|ryan|zm_010|zf_001] [--instruct "语气风格描述"] [--speed 1.0] [--list]'
+      'Usage: free-tts --text "text to speak" --out output.wav [--engine auto|qwen3|kokoro] [--voice serena|vivian|uncle_fu|ryan|zm_010|zf_001] [--instruct "tone and style"] [--speed 1.0] [--list]'
     );
     return;
   }

@@ -1,6 +1,6 @@
 ---
 name: paean-convert-to-weapp
-description: Port a Paean or clide.app web game to a native WeChat Mini Game (微信小游戏) through compatibility layers while preserving its original gameplay, renderer, HTML/CSS UI and assets. Use for weapp conversion, Three.js middleware selection, or diagnosing browser API gaps; not for remaking the game or wrapping a website in a Mini Program WebView.
+description: Port a Paean or clide.app web game to a native WeChat Mini Game through compatibility layers while preserving its original gameplay, renderer, HTML/CSS UI and assets. Use for weapp conversion, Three.js middleware selection, or diagnosing browser API gaps; not for remaking the game or wrapping a website in a Mini Program WebView.
 ---
 
 # Paean Convert to Weapp (Gemini CLI)
@@ -22,7 +22,7 @@ Exclude all `.git` directories and worktree pointer files from releases.
 
 ## Preserve the implementation
 
-The default contract is **移植，不重制**: retain game rules, state machines, physics, renderer/engine version, shaders, original DOM UI code, layout/style inputs, art generators and audio logic. A port must still execute the original game, including its menus and secondary systems.
+For a faithful port, retain game rules, state machines, physics, renderer/engine version, shaders, original DOM UI code, layout/style inputs, art generators and audio logic. A port must still execute the original game, including its menus and secondary systems.
 
 - Keep extracted sources immutable. Put platform adapters, bundler configuration, generated asset caches and test harnesses outside them. Check the source digest before and after work.
 - Bundle ESM to local executable modules, inject environment objects, remap resource URLs and implement API backends through adapters. Record transforms and prove equivalent behavior; do not use broad regex deletion to make compilation pass.
@@ -80,7 +80,7 @@ node ./weapp-adapter/build-port.mjs \
 
 Omit `--diagnostics` for a minified release build without the local verification writer. Keep release output separate from source and unrelated projects; the builder refuses overlapping roots and unrelated nonempty output. Supply the actual original origin, not its Square listing URL. Read [actual-runtime.md](references/actual-runtime.md) for pinned dependencies, API mappings, confirmed native evidence and remaining compatibility boundaries. Test the exact final output again after any adapter change. Run `node "$SKILL_DIR/scripts/check-built-runtime.cjs" ./weapp-port` for dependency bootstrap without browser/Node globals, built DOM/WASM touch-cancel and lifecycle regressions; its wx mock is separate from native acceptance.
 
-DevTools test accounts can run these local simulator cases: obtain a test AppID through the logged-in **小游戏 → 导入 → 测试号** UI. The literal `touristappid` was rejected by the tested DevTools build. A test ID is not proof of production services or phone compatibility. Never embed the example user's test AppID in reusable skill files.
+DevTools test accounts can run these local simulator cases: obtain a test AppID through the logged-in **Mini Game → Import → Test Account** (`小游戏 → 导入 → 测试号`) UI. The literal `touristappid` was rejected by the tested DevTools build. A test ID is not proof of production services or phone compatibility. Never embed the example user's test AppID in reusable skill files.
 
 If real simulator taps do nothing, check whether `wx.onTouchStart` fires before changing game code. In the tested DevTools, **Debugger → Sensors → Touch → Force enabled** restored native callbacks; after compilation, toggling Device-based then Force enabled sometimes reapplied it. A synthetic `__port.dispatchPointer` pass cannot substitute for this test. To open Sensors, first confirm that the debugger has focus; the outer IDE's `Cmd+Shift+P` is **Preview/upload**, not the debugger command menu.
 

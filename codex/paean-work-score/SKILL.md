@@ -1,11 +1,11 @@
 ---
 name: paean-work-score
-description: 给 8x 作品做与人工编辑同量程的 −10.0 至 +10.0 自评。适用于游戏、Remix、自动宣传作品、互动工具与 3D 资产的质量评审、版本对照和发版前打分，包含平台权益、SDK、商业可行性及 JSONL/Git 证据核对。
+description: Review an 8x work on the editorial scale from −10.0 to +10.0. Use for pre-release reviews and version comparisons of games, remixes, autoplay trailers, interactive tools and 3D assets. Assess platform rights, SDK use, commercial viability, and evidence from JSONL and Git.
 ---
 
-# 8x 作品自评 (Codex)
+# 8x Work Self-Assessment (Codex)
 
-评审用户指定的作品和版本，给出 **−10.0 至 +10.0** 的可复核自评分。先记录作品名、类型、版本或提交号、来源以及实际测试环境。对已发布作品，区分本地构建与线上版本。自评本身只需读取证据和运行适用的本地验证。
+Review the specific work and revision the user selected. Record its name, type, version or commit, source and actual test environment. For a published work, identify whether you tested a local build or the live release. Base the review on available evidence and applicable local checks.
 
 > **Using this skill in Codex.** Install this directory under `~/.agents/skills/`
 > or the project's `.agents/skills/` for discovery. Existing clients that already load
@@ -13,23 +13,35 @@ description: 给 8x 作品做与人工编辑同量程的 −10.0 至 +10.0 自�
 > You can also reference `8x-skills/codex/paean-work-score/SKILL.md` directly.
 > Keep the bundled scripts and references beside this file; avoid duplicate installations.
 
-## 怎样给分
+## Scoring
 
-按[十维评分表](reference/rubric.json)逐项评审。每个维度有五个检查点，每项完全达到且有直接证据得 **+0.2**，部分达到得 **+0.1**，中性、不适用、缺证据或暂未达到得 **0.0**。实测有局部负面影响得 **−0.1**，有可复现的严重损害或证据直接反驳作品声明得 **−0.2**。每维合计 **−1.0 至 +1.0**，十维直接相加，保留一位小数。正负满分各需五十个检查点的对应证据。逐项区分未验证、中性和实测问题，避免对同一缺陷重复扣分。
+Use the [ten-dimension rubric](reference/rubric.json). Each dimension contains five checks. Score each check in tenths using the following anchors.
 
-例如，作品选择开放许可，独享检查点可记 0.0；声称独享却与保留的上游授权直接冲突，可按具体影响扣分。宣传无实际传播数据、没有付费设计、缺少旧版 Git 或未测低端机，都不能单凭缺项记负分。若实测付费失败仍扣款、最低支持设备必现白屏、提交的历史与作品内容明显矛盾，则记录版本、复现依据和影响后再扣分。一个维度的五项评为 +0.2、+0.2、+0.1、0.0、−0.1 时，该维为 +0.4。报告里标清分数来源。人工编辑当前使用 −10 到 +10 的整数，自评保留一位小数，仅用于对照。
+| Points | Evidence |
+| --- | --- |
+| +0.2 | Direct evidence shows that the work fully meets the criterion. |
+| +0.1 | The work demonstrably meets part of the criterion. |
+| 0.0 | The result is neutral, inapplicable, unverified or unmet. State which applies. |
+| −0.1 | Testing demonstrates a specific, localized adverse effect. |
+| −0.2 | A serious adverse effect is reproducible, or direct evidence contradicts the work's claim. |
 
-试玩或实际使用作品，抽查源代码、资产生成器、许可证和可用的私有创作记录。证据写成可定位的文件与行号、提交号、测试条件与测量结果、协议条款，或观察到的具体玩家行为。保护会话内容、身份信息与凭证。只有发布页时，可以给可见行为评分，同时注明代码与私有历史的证据缺口。
+Add the five marks for a dimension (−1.0 to +1.0), then add the ten dimensions (−10.0 to +10.0). Keep one decimal place. Each extreme requires evidence for all 50 checks. Count each defect once. For example, +0.2, +0.2, +0.1, 0.0 and −0.1 give a dimension score of +0.4. Human editors currently use integers from −10 to +10. Label the source of each score when comparing an agent review with an editorial decision.
 
-代码行数只说明核查范围。前沿模型能力通过有日期、可重复的同类基准衡量。热门梗要说明当时的受众与玩法联系。平台独享分只授予协议明确覆盖且权利来源一致的部分，尊重开放许可和 Remix 上游条款。评审已有协议即可。涉及付费或 SDK 的测试采用已授权的环境，记录模拟或实测条件。
+An open license earns 0.0 on the exclusivity check. A claim of exclusivity that conflicts with retained upstream rights can warrant a deduction. Missing audience metrics, a paid offer, older Git records or a low-end device test are evidence gaps. For a deduction, record the revision, reproduction steps and impact. Examples include charging after a failed purchase, a reproducible blank screen on the declared minimum device, or a submitted history that contradicts the work's contents.
 
-对工具，把游戏循环替换成实际任务、复杂输入、错误恢复及重复使用。对 3D 资产，验证重建、几何与材质、不同视角、集成和性能预算。对程序化预告，验证导演代码、镜头推进、真实玩法结果与重播。保持同一套分值，并说明采用的等价检查。
+## Gathering evidence
 
-## 计算与交付
+Play or use the work. Inspect representative code, asset generators, licenses and available private creation records. Cite file locations, commits, test conditions and measurements, license provisions or specific observed player behavior. Protect session contents, identities and credentials. If only a public page is available, score observable behavior and identify the missing source and history evidence.
+
+Use code size to describe the scope inspected. For claims about frontier-model capability, use a dated, repeatable benchmark for comparable work. For claims about a popular meme, identify its audience and its connection to play. Award 8x exclusivity credit only where the existing agreement covers the relevant rights and is consistent with upstream and open licenses. For payment and SDK checks, use an authorized environment and distinguish simulation results from live observations.
+
+Adapt checks to the type of work. For a tool, exercise real tasks, complex input, recovery and repeat use. For a 3D asset, verify regeneration, geometry, materials, multiple views, integration and performance budgets. For a programmatic trailer, verify its director code, shot progression, actual gameplay outcomes and replay. Explain the equivalent check and use the same scale.
+
+## Calculating and reporting the result
 
 ```sh
 node "$SKILL_DIR/scripts/score.mjs" --template > review.json
 node "$SKILL_DIR/scripts/score.mjs" review.json
 ```
 
-按评分表的顺序填入 50 个检查点的分值与证据，再运行第二条命令。交付时列出总分、版本、十项分数及每项最关键的证据或缺口。给出最值得改进的两三项，并说明复测动作。比较版本时使用相同口径，注明变化来自作品更新还是证据补全。把结果标为 Agent 自评，平台认证和榜单结果以平台记录为准。
+Fill in a mark and evidence for each of the 50 checks in rubric order before running the second command. Report the revision, total, ten dimension scores and the strongest evidence or gap for each. Identify two or three improvements and how to retest them. Use the same criteria across revisions and distinguish changes in the work from newly available evidence. Label the result as an agent self-assessment. Use platform records for certification or ranking outcomes.
