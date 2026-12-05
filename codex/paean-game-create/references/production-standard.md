@@ -181,9 +181,9 @@ video should mostly be the game; a muted social autoplay needs captions througho
 first frame; a video ad slot is the entire pitch and takes the full treatment. Keep every claim
 verifiable from the 25 seconds actually on screen.
 
-The **paean-record-demo** skill records this reel without editing gameplay code, driving the work
-through the same seam *Ad-conversion readiness* below defines. Three affordances make that work at
-no cost, and all three are the same ones a playable ad needs:
+A player can use **paean-remix-demo** to direct this gameplay in a separately credited autoplay
+work. **paean-record-demo** exports a clip from the game or its directed child. Both workflows
+benefit from the same three capabilities as a playable ad:
 
 - a programmatic entry that starts a real session with showcase parameters as arguments,
 - an autopilot flag **read every frame**, so the arc can play itself,

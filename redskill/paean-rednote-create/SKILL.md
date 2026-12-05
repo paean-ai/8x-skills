@@ -32,6 +32,7 @@ description: 为小红书创作可直接体验的网页小游戏和互动小工�
 | 从想法制作或完善小游戏 | [创作工作流](workflows/paean-game-create/SKILL.md)、其 `references/production-standard.md` | 采用玩法、美术、横竖屏、自动演示和验收标准；应用下述小红书差异 |
 | 已有作品转小红书，或解决审核兼容问题 | [转换工作流](workflows/paean-convert-to-rednote/SKILL.md) | 在独立适配目录运行构建，不覆盖上游或 8x 版本 |
 | 录制实际玩法、制作演示视频 | [录制工作流](workflows/paean-record-demo/SKILL.md) | 使用本次交付版本录制，不用 8x 特有功能冒充小红书效果 |
+| 玩家想为 8x 游戏编导一支能自动播放的下游宣传作品 | [宣传作品 Remix 工作流](workflows/paean-remix-demo/SKILL.md) | 在子作品里编写镜头和自动操作，可按玩法、视角或版本分别编排，也可导出视频 |
 | 演示视频旁白、8x 版固定台词或语音教学素材 | [Paean TTS 工作流](workflows/paean-tts/SKILL.md) | 在创作机器用自己的 Paean 登录生成并保存音频；需要 Node.js 20+，无需上游语音服务 key |
 | 用户明确需要 8x 云存档、排行、联机、AI 或商业化 | [SDK 工作流](workflows/paean-sdk/SKILL.md) | 只读所选能力指南，在 8x 版接入并验收 |
 | 用户要求发布到 8x / Clide | [发布工作流](workflows/paean-publish/SKILL.md) | 先本地检查和 dry-run，再执行已获授权的目标模式 |

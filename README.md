@@ -27,8 +27,12 @@ generated skill ZIP to **Red Skill**, and generated *work* ZIPs to **小工具**
 | **paean-convert-to-rednote** | Convert a finished work into a RedNote (Xiaohongshu) mini-tool: a fully offline zip on a Chrome 61 baseline. Ships the build pipeline, compatibility and artifact audits, plus a release standard for source credit in automatic demos and entry UI, optional virtual landscape with mapped controls, 14-character listing copy, a game-specific icon and a 30-second HD video from the final ZIP. Requires `esbuild`. |
 | **[paean-convert-to-weapp](claude-code/paean-convert-to-weapp/SKILL.md)** | Port to native WeChat Mini Games through compatibility layers while preserving original gameplay, renderer, DOM/CSS UI and assets. Includes middleware evaluation, source-integrity checks, native runtime probes and two real source case studies. Full-game and device compatibility require verification; the helpers are not a universal HTML converter. |
 | **paean-record-demo** | Record a 20–30 s arcade attract demo reel from a finished work: drives the game into a real session through its own seam, draws an optional title card, timed captions and a CTA end card over it, and exports MP4/WebM/GIF plus a poster frame. Playwright required; ffmpeg optional. |
+| **[paean-remix-demo](claude-code/paean-remix-demo/SKILL.md)** | Create a replayable promotional work downstream of a Square game. Direct the real gameplay, camera and captions in code for a mechanic spotlight, a new viewpoint or a specific release. Optionally export the same cut with paean-record-demo. |
 | **paean-sessions** | Privately back up real JSONL creation records and link them to the current owned app release; standalone submission and recovery, without platform sharing or training consent. |
 | **paean-remix** | Remix one or more published games into a new one. Clones the primary source (full assets) into the user's workspace, reads secondary sources through the 8x.gg MCP server, and scaffolds a project with a multi-parent remix graph (e.g. *h1 gameplay + h2 art + h3 theme*) so every upstream creator is credited exactly once. |
+
+For a player-directed cut, try `/paean-remix-demo <Square link> 从防守者视角演示这个版本新增的格挡，让观众看到反击是怎么打出来的`.
+The child carries the shot code and can itself be remixed. Use `/paean-record-demo` to export a video of the same performance.
 
 For capability design, say `paean iap`, `paean iaa`, `paean net`, `paean rank`, or `paean ai`,
 or combine them (for example, “use paean rank with an optional paean iaa revive”). These are
@@ -68,6 +72,7 @@ casual colors and tactile surfaces unless the theme or explicit art direction ca
 │   ├── paean-wishes/
 │   ├── paean-sessions/
 │   ├── paean-remix/
+│   ├── paean-remix-demo/
 │   ├── paean-record-demo/
 │   ├── paean-convert-to-ad/
 │   ├── paean-convert-to-rednote/

@@ -25,6 +25,9 @@ releases.
 
 ## Source references
 
+For a player-directed trailer or version showcase, use [paean-remix-demo](../paean-remix-demo/SKILL.md).
+It uses this skill's clone and lineage steps, then builds the autoplay performance in the child.
+
 Each source must resolve to a published Square app `hashKey`. Accepted forms: a bare
 hashKey, `https://8x.gg/<hashKey>` (also `8x.gg/pub/<hashKey>` and
 `https://www.8x.gg/apps/<hashKey>`), `<hashKey>.8x.gg`, or `hashKey=role` to tag the aspect

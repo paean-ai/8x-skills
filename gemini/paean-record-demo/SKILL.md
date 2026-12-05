@@ -1,6 +1,6 @@
 ---
 name: paean-record-demo
-description: Record a 20-30s arcade attract-mode demo video from a finished Paean / clide.app work — gameplay with optional title cards, captions, CTA and Paean TTS narration, exported as MP4/WebM/GIF plus a poster frame. Use for store or Square previews, narrated social/ad reels, README clips, or fixing a demo that opens on a menu, has the wrong length, or shows a static screen.
+description: Record gameplay from a finished Paean game or directed demo as MP4/WebM/GIF with optional title cards, captions, CTA, Paean TTS narration and a poster frame. Use for store previews, social reels, README clips and capture fixes. For authoring a replayable downstream promo work, use paean-remix-demo.
 ---
 
 # Paean Record Demo (Gemini CLI)
@@ -17,13 +17,11 @@ wants.
 > Resolve bundled paths from this skill directory; run commands in the project directory
 > when the workflow requires project files. Skill activation uses Gemini's normal consent UI.
 
-Two things this is *not*. It is not a screen recording — the game runs in a throwaway headless
-browser driven by a script, so the same config produces the same clip on any machine. And it is not
-a playable: there is no interaction, so the whole job is **composition**, not affordance.
-
-This skill ships a recorder (`scripts/record-demo.mjs`), an optional ffmpeg stage
-(`scripts/encode.mjs`) and the promo layer it injects (`reference/demo-overlay.*`).
-**It never edits the game's source.**
+For a player-directed trailer that opens and replays as its own downstream Square work, use
+[paean-remix-demo](../paean-remix-demo/SKILL.md) to author the performance in the child.
+For a video of an existing game or a finished cut, run the recorder directly. It drives the
+work in a fresh browser, injects the optional promo layer (`reference/demo-overlay.*`) and
+exports the clip via `scripts/record-demo.mjs` and the optional ffmpeg stage (`scripts/encode.mjs`).
 
 When Git is available, reuse the worktree containing the demo project or run `git init` in its root.
 Make one local commit at the end of each round with changes, including only that round’s recording
@@ -193,8 +191,8 @@ the moment anything in the game's timing changes — but it works today and need
 ]
 ```
 
-Prefer fixing the work: an autopilot flag **read every frame** is three lines and makes every future
-demo, ad and trailer trivial. The production standard asks for it for exactly this reason.
+When the brief calls for ongoing editorial control, put the autopilot and shot cues in a
+demo remix. Each subsequent export can then replay the same authored cut.
 
 ## ffmpeg is optional
 
