@@ -260,7 +260,7 @@ export function parseArgs(argv) {
 export async function main(argv = process.argv.slice(2)) {
   const { command, options } = parseArgs(argv);
   if (command === 'help') {
-    console.log('Paean TTS (Node 20+)\n  credentials [--credentials FILE --token-field FIELD]\n  status\n  synthesize --text-file FILE --voice VOICE --out DIR [--speed 1.18] [--dry-run]\n  synthesize --manifest FILE --out DIR [--speed 1.18] [--dry-run]\nNo token values, arbitrary API origins, or automatic POST retries are accepted.');
+    console.log('Paean TTS (Node 20+)\n  credentials [--credentials FILE --token-field FIELD]\n  status\n  synthesize --text-file FILE --voice VOICE --out DIR [--speed 1.18] [--dry-run]\n  synthesize --manifest FILE --out DIR [--speed 1.18] [--dry-run]\nManage local accounts with paean login, paean use NAME_OR_ID and paean refresh NAME_OR_ID.\nNo token values, arbitrary API origins, or automatic POST retries are accepted.');
     return;
   }
   if (command === 'credentials') {
@@ -303,7 +303,11 @@ export async function main(argv = process.argv.slice(2)) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(error => {
     // Never print error.stack, response bodies, headers, signed URLs, or fetch causes.
-    console.error(safeErrorCode(error));
+    const code = safeErrorCode(error);
+    console.error(code);
+    if (code === 'LOGIN_REQUIRED_OR_EXPIRED' || code === 'API_HTTP_401') {
+      console.error('Run paean login for a managed account, or update the explicit credential.');
+    }
     process.exitCode = 1;
   });
 }

@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {client,credentials,operation,REGIONS,parse} from '../claude-code/paean-cloud-computer/scripts/cloud-computer.mjs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import {client,credentials,requestCredential,operation,REGIONS,parse} from '../claude-code/paean-cloud-computer/scripts/cloud-computer.mjs';
 const ws='ws-'+ 'a'.repeat(32), cr='cr-'+ 'b'.repeat(32);
 test('personal lifecycle is regional, validated, and deletion must be authorized',()=>{
  assert.equal(operation('personal','list',{region:'hongkong'}).origin,REGIONS.hongkong);
@@ -40,9 +44,60 @@ test('private results are returned intact and upstream errors do not disclose se
  const failed=client({token:'secret',fetchImpl:async()=>new Response('upstream debug secret',{status:503})});
  await assert.rejects(()=>failed.call(operation('tasks','list')),e=>!e.message.includes('secret')&&e.message.includes('503'));
 });
-test('near-expiry JWT refresh stays in memory, and uses the same operation',async()=>{
- const old='header.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+60})).toString('base64url')+'.signature';
- const calls=[];const api=client({token:old,fetchImpl:async(url,options)=>{calls.push({url,options});return new Response(JSON.stringify(url.endsWith('/auth/refresh')?{token:'refreshed-token'}:{workspaces:[]}),{status:200});}});
- assert.deepEqual(await api.call(operation('personal','list')),{workspaces:[]});
- assert.equal(calls.length,2);assert.equal(calls[0].url,REGIONS.beijing+'/auth/refresh');assert.equal(calls[1].options.headers.Authorization,'Bearer refreshed-token');
+function homeFixture(t) {
+ const home = mkdtempSync(join(tmpdir(), 'cloud-account-'));
+ t.after(() => rmSync(home, {recursive:true,force:true}));
+ const file = join(home, '.paean/credentials.json');
+ const write = (target, value) => { mkdirSync(dirname(target), {recursive:true}); writeFileSync(target, JSON.stringify(value)); };
+ return {home, file, write};
+}
+function jwt(id, seconds) {
+ return [Buffer.from('{"alg":"HS256"}').toString('base64url'), Buffer.from(JSON.stringify({id, exp:Math.floor(Date.now()/1000)+seconds})).toString('base64url'), 'test'].join('.');
+}
+test('near-expiry file JWTs refresh through the installed manager by ID; the same file supplies the result',async t=>{
+ const {home,file,write} = homeFixture(t);
+ const old = jwt(7,120), next = jwt(7,3600);
+ const hash = createHash('sha256').update(old).digest('hex').slice(0,12);
+ write(file,{token:old}); write(join(home,'.zero/credentials.json'),{token:jwt(9,3600)});
+ const calls = [];
+ const refresh = async selector => { calls.push(selector); write(file,{token:next}); };
+ assert.equal(await requestCredential({},home,refresh), next);
+ assert.deepEqual(calls,[hash]);
+ assert.equal(await requestCredential({},home,refresh), next);
+ assert.deepEqual(calls,[hash]);
+});
+test('an unavailable renewal keeps a valid bearer; account changes during renewal abort the operation',async t=>{
+ const {home,file,write} = homeFixture(t);
+ const old = jwt(7,120);
+ write(file,{token:old});
+ assert.equal(await requestCredential({},home,async()=>{throw Error('missing CLI');}),old);
+ await assert.rejects(()=>requestCredential({},home,async()=>write(file,{token:jwt(9,3600)})),/account changed/i);
+ write(file,{token:jwt(7,-60)});
+ let attempts=0;
+ await assert.rejects(()=>requestCredential({},home,async()=>{attempts++;}),/paean login/);
+ assert.equal(attempts,0);
+});
+test('explicit identities skip CLI renewal; custom files and legacy Zero remain selectable',async t=>{
+ const {home,file,write} = homeFixture(t);
+ const old = jwt(7,120);
+ const legacy = join(home,'.zero/credentials.json');
+ const custom = join(home,'custom.json');
+ write(legacy,{token:'legacy'});write(custom,{paean_token:'custom'});
+ assert.equal(credentials({},home),'legacy');
+ write(file,{token:'selected'});
+ let attempts=0;
+ for (const key of ['PAEAN_AUTH_TOKEN','PAEAN_API_KEY']) {
+   assert.equal(await requestCredential({[key]:old},home,async()=>{attempts++;}),old);
+ }
+ assert.equal(attempts,0);
+ assert.equal(credentials({PAEAN_CREDENTIALS_FILE:custom},home),'custom');
+ assert.throws(()=>credentials({PAEAN_CREDENTIALS_FILE:join(home,'missing')},home),/not found/);
+ assert.deepEqual(JSON.parse(readFileSync(legacy)),{token:'legacy'});
+});
+test('401 stops a near-expiry task submission without replay or portal renewal',async()=>{
+ const old=jwt(7,120), calls=[];
+ const api=client({token:old,fetchImpl:async(url,options)=>{calls.push([url,options]);return new Response('ignored',{status:401});}});
+ const op=operation('tasks','submit',{prompt:'Create',requestKey:'once'});
+ await assert.rejects(()=>api.call(op),err=>err.message.includes('401') && err.message.includes('paean login') && !err.message.includes(old));
+ assert.equal(calls.length,1);assert.equal(calls[0][0],op.origin+op.path);assert.equal(calls[0][1].headers.Authorization,'Bearer '+old);
 });

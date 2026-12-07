@@ -1,8 +1,8 @@
 # 8x.gg MCP in Gemini CLI and Cursor
 
 Use this reference when the user wants 8x.gg discovery in one of these clients. Skill
-installation and MCP registration are separate: the installer copies skills only. Zero
-login supplies Paean credentials; it does not require changing the Gemini/Cursor model.
+installation and MCP registration are separate: the installer copies skills only. Manage local accounts with `paean` from
+`@paean-ai/paean-cli` 0.2.0 or later. MCP reads the host process's secret environment.
 
 ## Gemini CLI
 
@@ -30,20 +30,21 @@ Find installed skills in Customize → Skills or invoke `/paean-remix` in Agent 
 
 ## Credentials and verification
 
-Use the creator's existing Paean login/token. These clients do not automatically read
-`~/.zero/credentials.json` for a remote MCP Authorization header, even though the bundled
-publish/remix scripts do. Load a stored token into the launching process without printing
-it; keep the template's environment reference in config. Do not replace it with a literal
-token in Git, paste tokens into chat, enable blanket tool trust, or overwrite a whole
-settings file just to add this server.
+Check active local logins with `paean status`. To switch local tools to another login,
+run `paean use <name-or-id>`. For these remote MCP
+headers, inject `PAEAN_AUTH_TOKEN` into the client process from a secret store. If binding
+to the local login, load the selected credential file in a private launcher and pass its
+`token` field directly in the child environment. Keep the template's variable reference
+in config. Restart the client with a fresh environment after switching or renewing that JWT.
 
 For a cloud/remote client, configure credentials in that client's own secret environment
 only when requested. Copying local skills does not transfer the token or establish a remote
 MCP connection. Report separately whether files were installed and whether `8xgg` connected.
 
 Verify with a read-only `find_app`/`search_apps` request when needed. Do not publish, tip,
-boost, or clone a paid work just to test connectivity. If authentication fails, refresh
-Paean login and the client environment; do not switch models or network/proxy settings.
+boost, or clone a paid work just to test connectivity. If authentication fails, check
+`paean status`. Renew a valid JWT with `paean refresh <name-or-id>` or sign in again
+with `paean login`, then reload the client environment.
 Without MCP discovery, the remix script can still use known Square hashKeys.
 
 Checked against official documentation on 2026-10-15:

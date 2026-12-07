@@ -179,3 +179,25 @@ test('new speed reuses raw audio and actually changes duration without changing 
   const again = await synthesizeJob(job, { token: fixtureToken, out, fetchFn, speed: 1.2 });
   assert.equal(again.file, faster.file); assert.equal(calls, 2);
 });
+
+test('managed switches take effect on the next read while offline inspection and the legacy fallback survive', async t => {
+  const home = await temporary(t);
+  const file = path.join(home, '.paean/credentials.json');
+  const zero = path.join(home, '.zero/credentials.json');
+  await fs.mkdir(path.dirname(file)); await fs.mkdir(path.dirname(zero));
+  await fs.writeFile(zero, JSON.stringify({ token: 'legacy' }));
+  const script = fileURLToPath(new URL('./paean_tts.mjs', import.meta.url));
+  const inspect = () => JSON.parse(execFileSync(process.execPath, [script, 'credentials'], {
+    env: { HOME: home, USERPROFILE: home, PATH: '' }, cwd: home, encoding: 'utf8',
+  }));
+  assert.equal(chooseCredential(await discover({home,env:{}})), 'legacy');
+  const expired = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjF9.fixture';
+  await fs.writeFile(file, JSON.stringify({ paean_token: expired, token: expired }));
+  const original = await fs.readFile(file,'utf8');
+  assert.equal(inspect().find(row => row.field === 'paean_token').expired, true);
+  assert.equal(await fs.readFile(file,'utf8'), original);
+  assert.equal(chooseCredential(await discover({home,env:{}})), 'legacy');
+  await fs.writeFile(file, JSON.stringify({token:'managed', paean_token:'managed'}));
+  assert.equal(chooseCredential(await discover({home,env:{}})), 'managed');
+  assert.deepEqual(await fs.readdir(path.join(home,'.paean')), ['credentials.json']);
+});

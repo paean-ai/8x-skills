@@ -74,9 +74,9 @@ The local platform adapter is only for versions that may be distributed offline 
 
 Local creation, conversion, and recording that do not use cloud services do not require a Paean login. When the user chooses 8x publishing, a remix that requires authentication, or Paean TTS voice-over, use the user's own login state. TTS must additionally comply with the [Security Requirements and Voice-Over Workflow](../workflows/paean-tts/SKILL.md) in the package; credentials must never enter the work or the distribution package:
 
-1. Check whether the existing environment variable `PAEAN_AUTH_TOKEN` or the user's local `~/.paean/credentials.json`, `~/.zero/credentials.json` can be used by the scripts in the package; do not print them, ask for them to be pasted into chat, or bundle tokens.
-2. When credentials are missing, use `zero auth login` from the existing Zero CLI to complete the user login. If there is no CLI, the user may choose `npx @paean-ai/zero-cli auth login`; it requires a network connection to download. If browser login is not available, explain how the user can set the environment variable or credential file themselves.
-3. Preserve the user's existing model provider, system proxy, and VPN configuration. If the current provider makes login unavailable, explain the situation and choose an independent Paean credential path; do not automatically run `zero provider clear`.
+1. Use `paean list` to check local accounts and `paean status` to see which credentials are active. To install Paean CLI, use Node.js 20.12+ and `npm install -g @paean-ai/paean-cli`.
+2. Run `paean login <name>` for browser sign-in or `paean use <name-or-id>` to select an existing account for the bundled scripts. Use `paean refresh --due` for sessions approaching expiry. An expired session requires sign-in.
+3. For headless use, the scripts also accept a securely supplied `PAEAN_AUTH_TOKEN`. Keep credentials out of chat, work files and ZIPs. Paean CLI works with the user's existing model provider, proxy and VPN settings.
 4. The scripts in the package work when the Remix hash is already known; only consider 8x MCP when a work must be looked up by title/URL and the existing tools do not support it — do not require every user to preinstall it.
 5. Run `--dry-run` of the publisher in the package to check the directory, files, secretScan, target mode, and price. Explain the real external effects to the user and follow existing authorization; if the request is only for local creation/conversion, do not add publishing.
 

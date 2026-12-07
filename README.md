@@ -17,7 +17,7 @@ generated skill ZIP to **Red Skill**, and generated *work* ZIPs to **Mini-tools*
 |-------|--------------|
 | **paean-skills-update** | Update this repository and reinstall Paean skills for Zero CLI, Claude Code, Codex, Gemini CLI, Cursor, Antigravity, or DeepSeek Harness. |
 | **[paean-cloud-computer](claude-code/paean-cloud-computer/SKILL.md)** | Give your Personal Agent a creative cloud computer: manage personal environments, delegate durable cloud tasks, retrieve private results, and open Harness for human observation. Portable CLI and remote MCP guide included. |
-| **paean-zero-setup** | Install Zero CLI and sign in to Paean so publish/remix scripts can read local credentials from Zero or a Paean token file. |
+| **[paean-zero-setup](claude-code/paean-zero-setup/SKILL.md)** | Manage Paean accounts with Paean CLI, query credits and quotas, renew sessions, and configure the optional Zero coding host or 8x.gg MCP client. |
 | **paean-game-create** | Create or substantially upgrade a commercially polished, mobile-first Paean web game. Defines the production standard for art, gameplay, attract-mode previews, responsive UI, pure-JS architecture, compact assets, and Playwright release validation. |
 | **[paean-pixel-game-create](claude-code/paean-pixel-game-create/SKILL.md)** | Create a pixel-art game or refine its sprites. Use frame animation for poses and optional pure-Canvas sprite stacking for rotating props. Full games use the shared Paean production and validation workflow. |
 | **[paean-3d-create](claude-code/paean-3d-create/SKILL.md)** | Create editable 3D objects, scenes and game assets with pinned 3DCodeVerse build, geometry-check and render instruments. Loads only the selected language; optional Python, Node/Chrome or Blender setup stays outside the host application. |
@@ -132,8 +132,8 @@ For version review, try `/paean-work-score Score this revision across all ten di
 
 ## Requirements
 
-- **Node.js 18+** (for global `fetch`); **20+ for paean-tts**.
-- A **Paean JWT** (the token the Paean web app / Zero CLI uses).
+- **Node.js 18+** for the bundled publish/remix helpers, **20+** for TTS, and **20.12+** for Paean CLI.
+- A Paean login for authenticated operations.
 
 The publish/remix/TTS API helpers use only the Node standard library; macOS, Linux and Windows
 are supported. The optional capture, conversion, and audio-processing dependencies are listed above.
@@ -142,32 +142,27 @@ in-process by their bundled `scripts/zip.mjs`.
 
 ## Credentials
 
-Install Zero CLI and log in to Paean (recommended):
+Use **Paean CLI 0.2.0 or later** on macOS, Linux or Windows. Start with an existing
+Paean, Zero or Harness session if one appears in `paean list`.
 
-```bash
-npm install -g @paean-ai/zero-cli
-zero provider clear
-zero login
-zero auth status --json
+```sh
+npm install -g "@paean-ai/paean-cli@>=0.2.0"
+paean list
 ```
 
-The publish/remix scripts read the Paean credentials saved by Zero in `~/.zero/credentials.json`.
-If browser login is not possible, set your Paean JWT via the environment, or a credentials file:
+Use `paean name <id> work` to name a discovered session, or `paean login work` to add a
+new browser login. `paean use work` selects it for compatible local tools and `paean status`
+shows active file-based logins. For credits, rolling usage windows and subscriptions,
+run `paean overview --account work`. `paean refresh --due` renews near-expiry sessions.
+See [account setup](claude-code/paean-zero-setup/SKILL.md) for individual queries and scheduled renewal.
 
-```bash
-export PAEAN_AUTH_TOKEN="<your-paean-jwt>"
-# or: ~/.paean/credentials.json  →  {"token":"<your-paean-jwt>"}
-```
-
-On Windows (PowerShell), `$env:PAEAN_AUTH_TOKEN = "<your-paean-jwt>"` sets it for the current
-session; `~` in the credentials paths above means the user profile directory (`$env:USERPROFILE`).
-
-The scripts also read `~/.zero/credentials.json` if present. **Never paste the token into the
-chat** — keep it in the environment or the credentials file. Optional: `PAEAN_API_BASE`
-overrides the API endpoint (default `https://api.paean.ai`). `ZERO_API_BASE` /
-`ZERO_CLI_BASE_URL` are only honored when they point at a `*.paean.ai` host — in particular
-`ZERO_CLI_BASE_URL` is often set to the LLM gateway (an Anthropic-compatible provider URL),
-which is *not* a Paean API address and is ignored.
+For CI, inject `PAEAN_AUTH_TOKEN` through the job's secret environment. Publish/remix also
+support `PAEAN_API_KEY` and read `PAEAN_CREDENTIALS_FILE`, `$ZERO_CONFIG_DIR/credentials.json`,
+`~/.paean/credentials.json` or `~/.zero/credentials.json`. Process credentials take
+precedence over file-based switching. On Windows, `~` is the user profile and the
+PowerShell process variable is `$env:PAEAN_AUTH_TOKEN`. Keep JWTs out of chat and logs.
+Publish/remix default to `https://api.paean.ai`. Override the endpoint with `PAEAN_API_BASE`.
+The fallback settings `ZERO_API_BASE` and `ZERO_CLI_BASE_URL` apply only to Paean hosts.
 
 The TTS helper accepts `PAEAN_AUTH_TOKEN`, then the legacy `PAEAN_TOKEN`, then
 `~/.paean/credentials.json` (`paean_token` / `token`) or `~/.zero/credentials.json` (`token`).
@@ -408,8 +403,8 @@ node <skill-dir>/scripts/remix.mjs --yes h1=gameplay h2=art h3=theme --dir my-re
 `list_app_files` / `read_app_file` let the agent read source without cloning anything; and
 `search_wishes` / `get_wish` let creators pull and inspect live community wishes.
 The scripts are the delivery half (full assets, local scaffold, publish). `paean-zero-setup`
-registers the server per host (including the Gemini/Cursor config templates) using
-the same Paean token; inside the Paean Mac app it is registered automatically as `8xgg`.
+documents host registration, including Gemini/Cursor templates that resolve a secret from
+the client environment. The Paean Mac app registers the server automatically as `8xgg`.
 
 Run any script with `--help` for full usage. See each skill's `SKILL.md` for the complete
 workflow the agent should follow.

@@ -38,7 +38,7 @@ archive of the original; keep the local original. No script executes transcript 
 |---|---|
 | Missing real JSONL | Obtain this task's actual export; never synthesize “proof”. Publishing may finish with `workflowComplete: false`. |
 | Feature disabled / HTTP 404 or 503 | Keep the local prepared record, report pending; do not switch servers or enable infrastructure. |
-| HTTP 401/403 | Resolve the current account with `paean-zero-setup`; do not request pasted credentials. |
+| HTTP 401/403 | Check `paean status` and the session owner's permissions. Sign in with `paean login` for an expired session or update the local `PAEAN_AUTH_TOKEN` override. |
 | Upload expired, timeout, staging failure | Repeat `submit` with the same prepared bytes/source key. Do not rerun the public publish just to retry backup. |
 | Backup ready, link failed | Keep `assetId`; check ownership and call `bind` for the exact app. |
 | Bind HTTP 409 | Inspect the app's release: apps predating this feature need an authorized republish to record a release. A newer app version also needs rebinding. |

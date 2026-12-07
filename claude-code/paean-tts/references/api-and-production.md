@@ -30,7 +30,9 @@ Audio is typically mono / 24 kHz / PCM WAV; go by the actual file header. Upstre
 
 ## Select credentials
 
-Supports the `PAEAN_AUTH_TOKEN` environment variable (preferred) and the compatible name `PAEAN_TOKEN`, or the following fixed fields (only these locations are scanned; the entire user directory is not searched recursively):
+For local sessions use `paean login`, `paean list`, `paean use NAME_OR_ID` and `paean refresh NAME_OR_ID` from `@paean-ai/paean-cli` 0.2.0 or later. TTS reads the selected credential on each invocation. The helper's `credentials` command is an offline inventory and never renews sessions.
+
+The helper supports the `PAEAN_AUTH_TOKEN` environment variable (preferred) and the compatible name `PAEAN_TOKEN`, or the following fixed fields (only these locations are scanned; the entire user directory is not searched recursively):
 
 - `~/.paean/credentials.json`: `paean_token`, then `token`.
 - `~/.zero/credentials.json`：`token`。
@@ -70,7 +72,7 @@ The output directory contains `.paean-tts.lock` to prevent duplicate concurrent 
 
 | Result | Action |
 |---|---|
-| No credentials / expired | Ask the user to log in on their own client; do not create accounts or print the token. |
+| No credentials / expired | Run `paean login` for a managed account or replace the explicit credential. Keep the token private. |
 | 401 / 403 | Stop and report a login or permission problem; do not switch to another account to try. |
 | 400 / 413 | Check text, voice, and segment length; do not retry the same bad input. |
 | 429 | Stop the batch; after the platform allows it, the user/task decides whether to continue — do not hammer retries concurrently. |

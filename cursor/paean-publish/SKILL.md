@@ -39,9 +39,17 @@ custom-handle choices, and never silently change an explicitly selected mode.
 
 ## Credentials
 
-Authentication resolves from `PAEAN_AUTH_TOKEN`, then `~/.paean/credentials.json` or
-`~/.zero/credentials.json`. Prefer the `paean-zero-setup` skill when login is missing. Never
-ask the user to paste a token into chat.
+Install the account manager with `npm install -g @paean-ai/paean-cli` if needed. Run
+`paean login work` to sign in, `paean list` to see accounts, and `paean status` to check
+the active login before publishing. `paean use work` selects the publisher for subsequent
+commands. `paean credits --account work` checks its balance without switching accounts.
+`paean refresh --due` renews managed sessions approaching expiry. An expired session needs
+a new `paean login`.
+
+For automation, `PAEAN_AUTH_TOKEN` or `PAEAN_API_KEY` takes precedence over the selected
+local account. Set `PAEAN_CREDENTIALS_FILE` to pin a specific credential file. Otherwise
+the helper checks `$ZERO_CONFIG_DIR/credentials.json`, `~/.paean/credentials.json`, then
+`~/.zero/credentials.json`. Keep credentials out of chat.
 
 ## Workflow
 

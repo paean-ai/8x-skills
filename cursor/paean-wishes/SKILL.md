@@ -46,9 +46,16 @@ node "$SKILL_DIR/scripts/wishes.mjs" pull --unfulfilled --json
 node "$SKILL_DIR/scripts/wishes.mjs" get <hashKey|url> --json
 ```
 
-When authenticated (Zero CLI login `~/.zero/credentials.json` or `~/.paean/credentials.json` or
-`PAEAN_AUTH_TOKEN`), pass `--mine` to view your own posted wishes or `--fulfilled-by-me` to see
-wishes you have already linked works to.
+Public wishes can be browsed without signing in. For `--mine`, `--fulfilled-by-me`, or
+posting a wish, install the account manager with `npm install -g @paean-ai/paean-cli`
+if needed and run `paean login work`. `paean list` shows available accounts,
+`paean status` shows the active login, and `paean use work` selects the posting account.
+Check its balance with `paean credits --account work`. Use `paean refresh --due` to
+renew sessions nearing expiry.
+
+For automation, the helper first checks `PAEAN_AUTH_TOKEN` and `PAEAN_API_KEY`. Set
+`PAEAN_CREDENTIALS_FILE` to pin a specific credential file. The default search checks
+`$ZERO_CONFIG_DIR/credentials.json`, `~/.paean/credentials.json`, then `~/.zero/credentials.json`.
 
 ## 2. Prepare a Workspace to Fulfill a Wish
 

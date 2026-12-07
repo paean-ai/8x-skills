@@ -43,10 +43,16 @@ remixing a paid source.
 
 ## Credentials
 
-Same as the publish skill: a Paean JWT from `PAEAN_AUTH_TOKEN`, or
-`~/.paean/credentials.json` / `~/.zero/credentials.json` as `{"token":"<jwt>"}`. Set it via
-the environment, or use the **paean-zero-setup** skill to install Zero and run `zero login`.
-Never paste tokens into chat.
+Install `@paean-ai/paean-cli` with `npm install -g @paean-ai/paean-cli` if needed.
+Use `paean login work` to sign in. `paean list` shows available accounts and
+`paean status` shows which account each client is using. `paean use work` selects
+the account that will own the remix. To inspect an account without switching, use
+`paean overview --account work`. Run `paean refresh --due` to renew sessions nearing expiry.
+
+The helper accepts `PAEAN_AUTH_TOKEN` or `PAEAN_API_KEY` for automation. Set
+`PAEAN_CREDENTIALS_FILE` to pin a specific credential file. Otherwise the helper checks
+`$ZERO_CONFIG_DIR/credentials.json`, `~/.paean/credentials.json`, then
+`~/.zero/credentials.json`. Never paste tokens into chat.
 
 ## Two tools, one flow: the 8x.gg MCP server and this script
 
@@ -221,11 +227,11 @@ Run with `--help`.
 
 ## Failure handling
 
-- Missing credentials → use the **paean-zero-setup** skill, or tell the user to set
-  `PAEAN_AUTH_TOKEN`.
+- Missing credentials → run `paean login`, or configure `PAEAN_AUTH_TOKEN` in the local process.
 - A source that is not found / not listed / not remixable → the script reports which hash
   failed before any download. Fix or drop that source and re-run.
-- `MCP list_app_files HTTP 401` → the token is invalid or expired; sign in again.
+- `MCP list_app_files HTTP 401` → check `paean status` and sign in again with `paean login`.
+  If the script uses an environment credential, update that override.
   `HTTP 429` → the MCP server allows 120 requests per minute per user; wait and re-run.
 - A secondary's `REMIX-FETCH.json` lists files you truly need as-is → recreate them, or re-run
   with `--clone-all` after telling the user that source will be credited twice.

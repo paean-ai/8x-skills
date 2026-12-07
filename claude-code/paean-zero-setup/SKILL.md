@@ -1,81 +1,73 @@
 ---
 name: paean-zero-setup
-description: Install Zero CLI, help the user sign in to Paean so Paean publish/remix skills can read credentials, and register the 8x.gg MCP server (8xgg) used for remix discovery. Use when Zero is missing, Paean credentials are missing, login is needed, the 8x.gg / 8xgg MCP server is missing, or the user asks how to set up Zero / Paean auth / ~/.zero credentials for clide.app publishing.
+description: Manage Paean login, named accounts, switching, credit and subscription queries, and JWT renewal with Paean CLI. Also use to install the optional Zero CLI coding host or configure the 8x.gg MCP server (8xgg) for remix and wish discovery.
 ---
 
-# Paean Zero Setup
+# Paean account and host setup
 
-Install Zero CLI and authenticate the local machine with Paean. Use this before
-`paean-publish` or `paean-remix` when credentials are missing.
+Set up the creator’s Paean account for 8x skills. Configure a coding host or MCP client when the task needs one.
 
-## What to check first
+## Find an existing login
 
-Run these without printing secrets:
+Use **Paean CLI 0.2.0 or later** (`@paean-ai/paean-cli`, Node.js 20.12+).
+Check `paean --version`. Install or update if needed.
 
-```bash
-command -v zero
-zero --version
-zero auth status --json
-zero provider status --json
+```sh
+npm install -g "@paean-ai/paean-cli@>=0.2.0"
+paean list
+paean status
 ```
 
-If `zero` is missing, install it. If a third-party provider is active and the user wants
-Paean login for publishing, switch back to Paean with `zero provider clear`.
+`list` discovers saved JWTs in Paean and Zero credential files and supported Paean Harness stores.
+`status` shows the active account in each file. Both work offline and accept `--json`.
+If the session exists only in Harness or the CLI store, run `paean use <id>` once to make it
+available to the standalone skill scripts. To name it first, run `paean name <id> work`, then `paean use work`.
 
-## Install Zero CLI
+## Sign in, switch and check an account
 
-Zero requires Node.js 18+.
+Use `paean login work` to select an account in the browser and activate it under a new name.
+For another account use a distinct name, for example `paean login personal`.
+`paean use work` switches writable client files to that session. `paean use` opens a picker.
+For an existing JWT supplied securely on stdin, `paean add <name>` saves it for later selection.
 
-```bash
-node -v
+| Need | Command |
+| --- | --- |
+| Check spendable credits | `paean credits --account work` |
+| Inspect 5-hour and 7-day rolling windows | `paean usage --account work` |
+| Check subscription status and renewal terms | `paean subscription --account work` |
+| Get all three in JSON | `paean overview --account work --json` |
+| Renew a valid session now | `paean refresh work` |
+| Renew eligible sessions due within seven days | `paean refresh --due` |
+
+Selecting an account for a query leaves the active selection in place. Queries and switches can
+renew near-expiry JWTs in matching writable files. An expired or revoked session needs a fresh
+`paean login`. On macOS, `paean auto-refresh enable` enables daily renewal. Use
+`paean auto-refresh status` to inspect it and `paean auto-refresh disable` to remove it. On Linux and Windows, schedule
+`paean refresh --due` with the system scheduler when requested.
+
+## Existing scripts and CI
+
+Publish/remix accept a secret-injected `PAEAN_AUTH_TOKEN` or `PAEAN_API_KEY`. They also check
+`PAEAN_CREDENTIALS_FILE`, `$ZERO_CONFIG_DIR/credentials.json`, `~/.paean/credentials.json`,
+then `~/.zero/credentials.json`. A process token takes precedence over file-based switching.
+On Windows, `~` is the user profile and PowerShell exposes the process token as
+`$env:PAEAN_AUTH_TOKEN`. Keep tokens out of arguments, chat, logs and source control.
+
+These scripts default to `https://api.paean.ai`. Override the endpoint with `PAEAN_API_BASE`.
+The fallback settings `ZERO_API_BASE` and `ZERO_CLI_BASE_URL` apply only to Paean hosts.
+
+## Zero CLI coding host
+
+Install Zero when the user wants the coding agent or its MCP client. The Zero package
+declares Node.js 18+ and its executable runs with Bun. Check `bun --version` first.
+
+```sh
 npm install -g @paean-ai/zero-cli
 zero --version
 ```
 
-If the user uses Bun:
-
-```bash
-bun add -g @paean-ai/zero-cli
-```
-
-If global install is not desired, use `npx @paean-ai/zero-cli` for one-off runs, but prefer a
-global install for ongoing publish/remix workflows.
-
-## Sign in to Paean
-
-Use the browser/device flow provided by Zero:
-
-```bash
-zero provider clear
-zero login
-zero auth status --json
-```
-
-`zero login` is the shortcut for `zero auth login`. It stores Paean auth locally under the
-Zero config directory. Do not ask the user to paste JWTs or API keys into chat.
-
-## Manual fallback
-
-If browser login is not possible, ask the user to set a local environment variable or
-credentials file themselves:
-
-```bash
-export PAEAN_AUTH_TOKEN="<your-paean-jwt>"
-```
-
-(PowerShell on Windows: `$env:PAEAN_AUTH_TOKEN = "<your-paean-jwt>"` for the current session,
-or `setx PAEAN_AUTH_TOKEN "<your-paean-jwt>"` to persist it for new sessions.)
-
-or create `~/.paean/credentials.json` (`~` is the user profile directory on Windows):
-
-```json
-{"token":"<your-paean-jwt>"}
-```
-
-The publish/remix scripts also read `~/.zero/credentials.json`. `PAEAN_API_BASE` overrides the
-API endpoint (default `https://api.paean.ai`); `ZERO_API_BASE` / `ZERO_CLI_BASE_URL` are
-honored only when they point at a `*.paean.ai` host — `ZERO_CLI_BASE_URL` is often the LLM
-gateway (e.g. an Anthropic-compatible provider URL) and is never a Paean API address.
+Bun users can install it with `bun add -g @paean-ai/zero-cli`. The account commands above
+work independently of Zero's configured model provider.
 
 ## Register the 8x.gg MCP server (remix & wish discovery)
 
@@ -84,31 +76,26 @@ It gives the agent `find_app` / `search_apps` (resolve any 8x.gg or clide.app UR
 description to an app), `get_app` / `get_remix_lineage` / `get_app_growth` (decide whether a
 remix is worth doing), `list_app_files` / `read_app_file` (study source without cloning
 anything), plus **`search_wishes`** and **`get_wish`** for pulling and inspecting live community
-Wishes (`许愿单`). It authenticates with the same Paean token the scripts use.
+Wishes (`许愿单`). It accepts a Paean bearer credential.
 
-Choose the configuration for the user's actual agent. For **Gemini CLI or Cursor**, read
-[the client MCP guide](references/gemini-cursor-mcp.md) and use its bundled JSON template;
-merge only the `8xgg` entry into the existing config. Installing skills alone does not
-register MCP or share credentials with a running client. The following commands are for
-**Claude Code**, not Gemini or Cursor:
+Register the server in the agent that will use it. For Gemini CLI or Cursor, merge the
+`8xgg` entry from the appropriate [client MCP template](references/gemini-cursor-mcp.md).
+For Zero CLI, run the following from a trusted directory. For Claude Code, substitute
+`claude` for `zero` in both commands.
 
-```bash
-claude mcp add --transport http --scope user 8xgg https://api.paean.ai/8x/mcp \
-  --header 'Authorization: Bearer ${PAEAN_AUTH_TOKEN}'
-claude mcp list
+```sh
+zero mcp add --transport http --scope user 8xgg https://api.paean.ai/8x/mcp --header 'Authorization: Bearer ${PAEAN_AUTH_TOKEN}'
+zero mcp list
 ```
 
-Claude Code expands `${VAR}` in MCP server config when it connects, so the token never lands
-in `~/.claude.json` — `PAEAN_AUTH_TOKEN` must be exported in the shell that launches `claude`.
-If the token only lives in `~/.paean/credentials.json` / `~/.zero/credentials.json`, either
-export it from there in the shell profile, or register a literal `os_ak_…` API key (Paean
-dashboard → API keys) instead of the login JWT: a literal header is written to
-`~/.claude.json`, and an API key can be revoked on its own without signing the machine out.
-`--scope project` writes a shareable `.mcp.json` instead — never put a literal token there.
+The quoted placeholder stays in the config. Supply `PAEAN_AUTH_TOKEN` to the client process
+through its secret environment. A file-based `paean use` or renewal cannot update a running
+process's environment. To change its MCP identity, reload the intended credential into that
+environment and reconnect. Keep project-scoped MCP config free of literal tokens.
 
-`claude mcp list` must show `8xgg` as connected; `claude mcp remove --scope user 8xgg` undoes
-it. Without the server `remix.mjs` still works (it calls `/8x/mcp` itself for secondary
-sources) — only URL/title discovery is lost, so ask the user for hashKeys instead.
+Verify that `8xgg` connects, then try a read-only discovery tool. To remove this registration
+in Zero, use `zero mcp remove --scope user 8xgg`. Without a connected MCP client, the remix
+script can still use known Square hashKeys.
 
 ## Verify for Paean skills
 
@@ -121,5 +108,4 @@ node "<paean-remix-skill-dir>/scripts/remix.mjs" --dry-run <hash>
 node "<paean-wishes-skill-dir>/scripts/wishes.mjs" pull --limit 5
 ```
 
-If the only failure is missing credentials, repeat the login steps. If Zero is configured for
-a third-party provider, `zero provider clear` restores Paean.ai as the active login surface.
+If the script reports missing credentials, use `paean status` and check the script's process environment.

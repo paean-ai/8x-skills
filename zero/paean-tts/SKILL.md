@@ -21,7 +21,7 @@ When Git is available, reuse the work's repository or run `git init` in its proj
 - The helper sends `Authorization: Bearer <Paean JWT>` only to the fixed Paean synthesis API. Keep tokens out of query strings and spoken text. The helper rejects redirects and downloads media in a separate request without authorization.
 - For player input and live AI conversations, use the host's `ai.tts()` method and `ai.tts` scope, as described in the `paean-sdk` guide `reference/design-ai.md`. The host handles the player's login. Provide text or local audio when the host, permission or login is unavailable.
 - Inspect the actual release directory and ZIP. Include only required audio and public assets. Exclude `.env*`, credentials, authorization headers and signed media URLs. Report affected paths without printing secret values. The synthesis helper does not scan the release.
-- If a credential reaches Git, logs or a distributed artifact, stop distribution. Have the account holder invalidate the session using the supported Paean/Zero logout or revocation mechanism and remove the exposed material before distributing again.
+- If a credential reaches Git, logs or a distributed artifact, stop distribution. Have the account holder invalidate the session using Paean's session revocation mechanism and remove the exposed material before distributing again.
 
 ## Choose the workflow
 
@@ -35,8 +35,8 @@ RedNote offline mini-tools cannot call cloud TTS, and their current file allowli
 
 Run the following commands from this skill directory with Node.js 20 or later. The cloud workflow requires FFmpeg only for speed changes.
 
-1. Run `node scripts/paean_tts.mjs credentials` to inspect the source, field name, presence and expiry of credentials without exposing values. The helper tries `PAEAN_AUTH_TOKEN`, then `PAEAN_TOKEN`, then `~/.paean/credentials.json` (fields `paean_token` or `token`), then `~/.zero/credentials.json` (field `token`). To select a particular file, use `--credentials FILE --token-field FIELD`.
-2. Run `node scripts/paean_tts.mjs status` for the live voice list and service status. It needs no credentials. Stop if `configured: false`. A configured service still requires a valid login and sufficient quota. If needed, have the user sign in with their own Paean/Zero client.
+1. Use `@paean-ai/paean-cli` 0.2.0 or later (Node.js 20.12+) for local accounts. Run `paean list` and `paean use NAME_OR_ID` to select a saved login, or `paean login` to add one. `paean refresh NAME_OR_ID` renews a valid session and syncs its local files. Run `node scripts/paean_tts.mjs credentials` to inspect the source, field name, presence and expiry of credentials without exposing values. The helper tries `PAEAN_AUTH_TOKEN`, then `PAEAN_TOKEN`, then `~/.paean/credentials.json` (fields `paean_token` or `token`), then `~/.zero/credentials.json` (field `token`). To select a particular file, use `--credentials FILE --token-field FIELD`.
+2. Run `node scripts/paean_tts.mjs status` for the live voice list and service status. It needs no credentials. Stop if `configured: false`. A configured service still requires a valid login and sufficient quota. For an expired managed session, sign in again with `paean login`. For an explicit credential, update its source.
 3. Use the requested language, text and voice. Compare a short line across candidate voices when the choice matters. Listed voices have included `Cherry`, `Serena`, `Ethan` and `Chelsie`. Cherry for Mandarin and Chelsie for English are starting points for an audition. Check current availability.
 4. Prepare a UTF-8 text file, preview the request and then synthesize.
 
@@ -88,7 +88,7 @@ node scripts/free-tts.mjs --engine kokoro --voice zm_010 --speed 1.05 --text "é€
 
 ## Share and test
 
-Distribute the complete `paean-tts/` directory or ZIP. Leave credentials, generated audio and task output out of the skill. Recipients use their own Paean login. Install the appropriate edition under `~/.claude/skills/`, `~/.zero/skills/` or `~/.agents/skills/`, or refresh an existing Codex installation at `~/.codex/skills/`. A client can also read this file directly. Invoke `paean tts` from a session that discovers the skill.
+Distribute the complete `paean-tts/` directory or ZIP. Leave credentials, generated audio and task output out of the skill. Recipients use their own Paean login. Install the appropriate edition under `~/.claude/skills/`, `~/.zero/skills/` or `~/.agents/skills/`, or refresh an existing Codex installation at `~/.codex/skills/`. A client can also read this file directly. Invoke the `paean-tts` skill from a session that discovers it.
 
 Run the offline self-test from the skill directory. It uses fixtures and makes no paid requests.
 

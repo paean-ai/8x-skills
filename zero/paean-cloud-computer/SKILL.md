@@ -14,7 +14,7 @@ A computer for the user's existing Agent: create in the cloud, let the user obse
 
 ## Start
 
-1. Use the user's Paean identity. Reuse `zero login` credentials, or a securely configured `PAEAN_AUTH_TOKEN`. Never ask for a credential in chat, copy browser cookies, use an administrator account, or require Aliyun keys. An expired explicit credential must not cause an identity switch. See `paean-zero-setup` if sign-in is needed.
+1. Manage the user's Paean session with `@paean-ai/paean-cli` 0.2.0 or later (Node.js 20.12+). Use `paean login` to sign in or `paean list` and `paean use NAME_OR_ID` to choose an existing account. The helper reads the synced `~/.paean/credentials.json` and falls back to the legacy `~/.zero/credentials.json` when the Paean file is absent. Explicit `PAEAN_AUTH_TOKEN` or `PAEAN_API_KEY` takes precedence, followed by `PAEAN_CREDENTIALS_FILE` when set. Never ask for a credential in chat, copy browser cookies, use an administrator account, or require Aliyun keys. See `paean-zero-setup` for installation.
 2. Resolve this skill directory, then run `node <skill-dir>/scripts/cloud-computer.mjs --help`. Node.js 18+; no dependencies.
 3. Choose the appropriate mode below. Inspect existing state before mutations. State claims must come from API results, not inferred from UI URLs or model prose.
 

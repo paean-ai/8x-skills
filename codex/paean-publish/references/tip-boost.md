@@ -64,9 +64,10 @@ own balance. Tips do not purchase an app entitlement or in-game item.
 
 ## API recipes for an agent
 
-Use the existing Paean login: `PAEAN_AUTH_TOKEN`, otherwise a local credentials file such
-as `~/.paean/credentials.json` or `~/.zero/credentials.json` (`token`). If login is missing,
-use `paean-zero-setup`. Load the token inside the local request process and send
+Confirm the paying account with `paean status`. If needed, sign in with `paean login`
+or select a saved account with `paean use <name>`. Read `PAEAN_AUTH_TOKEN` or the selected
+local credential (`~/.paean/credentials.json` or `~/.zero/credentials.json`) inside the
+request process and send
 `Authorization: Bearer <token>` to `https://api.paean.ai`; JSON POSTs also need
 `Content-Type: application/json`. Never print the token, paste it into chat, or put it in
 frontend code, a committed request file, or a public artifact. The `/api/square/...` paths

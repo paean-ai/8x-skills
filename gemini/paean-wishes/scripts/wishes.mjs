@@ -33,7 +33,7 @@ export function resolveApiBase() {
 
 function credentialFiles() {
   const files = []
-  if (process.env.PAEAN_CREDENTIALS_FILE) files.push(process.env.PAEAN_CREDENTIALS_FILE)
+  if (process.env.PAEAN_CREDENTIALS_FILE) return [process.env.PAEAN_CREDENTIALS_FILE]
   if (process.env.ZERO_CONFIG_DIR) files.push(path.join(process.env.ZERO_CONFIG_DIR, 'credentials.json'))
   files.push(path.join(homedir(), '.paean', 'credentials.json'))
   files.push(path.join(homedir(), '.zero', 'credentials.json'))
@@ -41,20 +41,22 @@ function credentialFiles() {
 }
 
 export function getPaeanToken() {
-  if (process.env.PAEAN_AUTH_TOKEN || process.env.PAEAN_API_KEY) {
-    return process.env.PAEAN_AUTH_TOKEN || process.env.PAEAN_API_KEY
-  }
+  const override = process.env.PAEAN_AUTH_TOKEN || process.env.PAEAN_API_KEY
+  if (override) return override
   for (const file of credentialFiles()) {
-    if (!existsSync(file)) continue
     try {
-      const parsed = JSON.parse(readFileSync(file, 'utf8'))
-      if (parsed && (parsed.token || parsed.apiKey)) {
-        return parsed.token || parsed.apiKey
+      const credentials = JSON.parse(readFileSync(file, 'utf8'))
+      for (const key of ['token', 'apiKey', 'paean_token', 'authToken', 'accessToken']) {
+        const token = credentials?.[key]
+        if (typeof token !== 'string') continue
+        const value = token.trim().replace(/^Bearer\s+/i, '').trim()
+        if (value) return value
       }
     } catch {
-      // try next credential file
+      // Try the next credential file.
     }
   }
+  if (process.env.PAEAN_CREDENTIALS_FILE) throw new Error('Check PAEAN_CREDENTIALS_FILE. The selected file must contain a readable Paean credential.')
   return ''
 }
 
@@ -297,7 +299,7 @@ export async function listWishesCmd(opts, apiBase = resolveApiBase()) {
 
   const token = getPaeanToken()
   if ((opts.mine || opts.fulfilledByMe) && !token) {
-    throw new Error('Authentication required for --mine or --fulfilled-by-me. Sign in with Zero CLI or set PAEAN_AUTH_TOKEN.')
+    throw new Error('Authentication required for --mine or --fulfilled-by-me. Run paean login or set PAEAN_AUTH_TOKEN.')
   }
   const qs = params.toString()
   return apiRequest(`/square/wishes${qs ? '?' + qs : ''}`, { token, apiBase })
@@ -339,7 +341,7 @@ export async function createWishCmd(opts, apiBase = resolveApiBase()) {
   }
   const token = getPaeanToken()
   if (!token) {
-    throw new Error('Paean credentials not found. Run Zero login or set PAEAN_AUTH_TOKEN before creating a wish.')
+    throw new Error('Paean credentials not found. Run paean login or set PAEAN_AUTH_TOKEN before creating a wish.')
   }
   return apiRequest('/square/wishes', { method: 'POST', token, body: payload, apiBase })
 }

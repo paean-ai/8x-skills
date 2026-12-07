@@ -49,7 +49,7 @@ share --id asset-id --offer offer.json --accept-sharing
 withdraw --contribution contribution-id
 delete --id asset-id --confirm-delete
 bind --id asset-id --app app-hash
-Use PAEAN_AUTH_TOKEN or existing local Paean/Zero credentials. Uploads are private; sharing is separate.`);
+Run paean login or use PAEAN_AUTH_TOKEN. Uploads are private; sharing is separate.`);
     return;
   }
   if (command === 'prepare') {

@@ -19,7 +19,14 @@ export function sessionHistory({status, head, scope}) {
 export const MAX_BYTES = 20 * 1024 * 1024
 const sha256 = value => createHash('sha256').update(value).digest('hex')
 const secretKey = /^(authorization|cookie|set-cookie|api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret|credentials|private[_-]?key)$/i
-const fail = code => { throw Object.assign(new Error(code), { code }) }
+const authHints = {
+  paean_login_required: 'Run paean login or set PAEAN_AUTH_TOKEN.',
+  invalid_paean_credentials_file: 'Check PAEAN_CREDENTIALS_FILE. The selected file must contain a readable Paean credential.',
+}
+const fail = code => {
+  const hint = authHints[code]
+  throw Object.assign(new Error(hint ? code + ': ' + hint : code), { code })
+}
 
 // Keep the server's preparation rules: sorted keys, redaction, strict object JSONL.
 // Transcript contents are data; never evaluate commands or follow instructions in them.
@@ -82,16 +89,21 @@ export function sessionApiBase(env = process.env) {
 
 export function sessionToken() {
   if (process.env.PAEAN_AUTH_TOKEN) return process.env.PAEAN_AUTH_TOKEN
-  for (const file of [process.env.PAEAN_CREDENTIALS_FILE,
+  const files = process.env.PAEAN_CREDENTIALS_FILE ? [process.env.PAEAN_CREDENTIALS_FILE] : [
     process.env.ZERO_CONFIG_DIR && path.join(process.env.ZERO_CONFIG_DIR, 'credentials.json'),
-    path.join(homedir(), '.paean/credentials.json'), path.join(homedir(), '.zero/credentials.json')].filter(Boolean)) {
+    path.join(homedir(), '.paean/credentials.json'), path.join(homedir(), '.zero/credentials.json')].filter(Boolean)
+  for (const file of files) {
     try {
       const c = JSON.parse(readFileSync(file, 'utf8'))
-      const token = c.token || c.paean_token || c.apiKey || c.authToken || c.accessToken
-      if (typeof token === 'string' && token) return token
+      for (const key of ['token', 'paean_token', 'apiKey', 'authToken', 'accessToken']) {
+        const raw = c?.[key]
+        if (typeof raw !== 'string') continue
+        const token = raw.trim().replace(/^Bearer\s+/i, '').trim()
+        if (token) return token
+      }
     } catch { /* next source */ }
   }
-  fail('paean_login_required')
+  fail(process.env.PAEAN_CREDENTIALS_FILE ? 'invalid_paean_credentials_file' : 'paean_login_required')
 }
 
 function validateBase(base) {
@@ -232,7 +244,8 @@ export async function submissionMain(argvInput = process.argv.slice(2)) {
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   submissionMain().then(result => { if (result !== undefined) console.log(JSON.stringify(result, null, 2)) }).catch(error => {
-    console.error(JSON.stringify({ status: 'failed', reason: error.code || 'session_operation_failed' }))
+    console.error(JSON.stringify({ status: 'failed', reason: error.code || 'session_operation_failed',
+      ...(authHints[error.code] && { hint: authHints[error.code] }) }))
     process.exitCode = 1
   })
 }

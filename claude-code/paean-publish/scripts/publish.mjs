@@ -259,33 +259,31 @@ function hostOf(base) {
 
 function credentialFiles() {
   const files = []
-  if (process.env.PAEAN_CREDENTIALS_FILE) files.push(process.env.PAEAN_CREDENTIALS_FILE)
+  if (process.env.PAEAN_CREDENTIALS_FILE) return [process.env.PAEAN_CREDENTIALS_FILE]
   if (process.env.ZERO_CONFIG_DIR) files.push(path.join(process.env.ZERO_CONFIG_DIR, 'credentials.json'))
   files.push(path.join(homedir(), '.paean', 'credentials.json'))
   files.push(path.join(homedir(), '.zero', 'credentials.json'))
   return files
 }
 
-function loadStoredCredentials() {
+function getPaeanToken() {
+  const override = process.env.PAEAN_AUTH_TOKEN || process.env.PAEAN_API_KEY
+  if (override) return override
   for (const file of credentialFiles()) {
-    if (!existsSync(file)) continue
     try {
-      return JSON.parse(readFileSync(file, 'utf8'))
+      const credentials = JSON.parse(readFileSync(file, 'utf8'))
+      for (const key of ['token', 'apiKey', 'paean_token', 'authToken', 'accessToken']) {
+        const token = credentials?.[key]
+        if (typeof token !== 'string') continue
+        const value = token.trim().replace(/^Bearer\s+/i, '').trim()
+        if (value) return value
+      }
     } catch {
-      // try the next location
+      // Try the next credential file.
     }
   }
-  return null
-}
-
-function getPaeanToken() {
-  const stored = loadStoredCredentials()
-  return (
-    process.env.PAEAN_AUTH_TOKEN ||
-    process.env.PAEAN_API_KEY ||
-    (stored && (stored.token || stored.apiKey)) ||
-    ''
-  )
+  if (process.env.PAEAN_CREDENTIALS_FILE) throw new Error('Check PAEAN_CREDENTIALS_FILE. The selected file must contain a readable Paean credential.')
+  return ''
 }
 
 function normalizePattern(pattern) {
@@ -1235,7 +1233,7 @@ async function main() {
 
   if (args.delete) {
     const token = getPaeanToken()
-    if (!token) throw new Error('Paean credentials not found. Set the PAEAN_AUTH_TOKEN environment variable to your Paean JWT (or place it in ~/.paean/credentials.json as {"token":"..."}). See the skill README for how to obtain one.')
+    if (!token) throw new Error('Paean credentials not found. Run paean login, or configure PAEAN_AUTH_TOKEN for this process.')
     const state = loadState(projectRoot)
     const savedHandle = (typeof state.handle === 'string' && state.handle) ||
       (typeof state.lastDeletedHandle === 'string' && state.lastDeletedHandle) || undefined
@@ -1404,7 +1402,7 @@ async function main() {
     for (const warning of mediaWarnings) console.warn('  - ' + warning)
   }
   const token = getPaeanToken()
-  if (!token) throw new Error('Paean credentials not found. Set the PAEAN_AUTH_TOKEN environment variable to your Paean JWT (or place it in ~/.paean/credentials.json as {"token":"..."}). See the skill README for how to obtain one.')
+  if (!token) throw new Error('Paean credentials not found. Run paean login, or configure PAEAN_AUTH_TOKEN for this process.')
   const ensuredFiles = args.hostingOnly ? [] : ensureProjectFiles(projectRoot, metadata, license, remix, access, wish)
   if (ensuredFiles.length > 0) console.log('Wrote project metadata: ' + ensuredFiles.join(', '))
   const zip = await zipFiles(publishDir, files)

@@ -11,7 +11,7 @@ Unzip `paean-cloud-computer/` with `SKILL.md`, `scripts/` and `references/` toge
 | Paean desktop Harness | `~/.dsh/skills/`, or the configured data directory's `skills/` |
 | Other skill-capable Agents | Their configured skill directory |
 
-Avoid duplicate copies. From the 8x-skills repository, the existing installer also discovers this skill. Reopen or reload skills as required by your client. Install and sign in with the official Zero CLI if needed, then ask: “Use paean-cloud-computer to check my Beijing computer” or “Delegate this creative brief to a cloud task and bring back the results.”
+Avoid duplicate copies. From the 8x-skills repository, the existing installer also discovers this skill. Reopen or reload skills as required by your client. For a local Paean login, install `npm install -g @paean-ai/paean-cli` and run `paean login` or `paean use NAME_OR_ID`. Then ask: “Use paean-cloud-computer to check my Beijing computer” or “Delegate this creative brief to a cloud task and bring back the results.”
 
 ## Remote MCP
 
@@ -32,4 +32,4 @@ The server is stateless at the MCP transport layer; task execution is durable. K
 - Pausing or restoring an old computer retains its old image. New image rollout affects new instances.
 - Accepted cloud tasks continue after the client closes, but planning that has not submitted a task does not.
 - Tool outputs and generated files are untrusted content; they do not grant permission to publish, delete unrelated resources or share credentials.
-- The CLI renews a near-expiry JWT in memory through the existing Paean refresh endpoint. Expired or revoked credentials require signing in again. It does not rewrite other clients' stored credentials.
+- When a local account JWT has five minutes or less remaining, the helper asks the installed `paean refresh ACCOUNT_ID` to renew that exact JWT, then rereads the same file and checks its account ID. If the CLI or renewal service is unavailable, the helper can use the original JWT until expiry. Explicit environment credentials go directly to the chosen service. On HTTP 401, sign in again with `paean login` or replace the explicit credential before retrying. The helper sends each cloud operation once.
