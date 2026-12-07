@@ -2,16 +2,21 @@
 
 ## Verified API behavior
 
-Cross-checked on 2026-10-04 against the routing and service source code of `zero-api`; this skill update did not invoke real synthesis. The live implementation may change, so read the state before executing; the returned voice list is not equivalent to a long-term fixed, complete set of capabilities.
+The public status endpoint reports the current voices and model families. Check it before choosing a voice. The following contract reflects the December 2026 status response and the corresponding `zero-api` routes.
 
 | Method and route | Authentication | Input / output |
 |---|---|---|
-| `GET https://api.paean.ai/dashscope/status` | None | `success`, `data.configured`, `data.services.tts.voices`, `data.services.tts.maxTokens` |
-| `POST https://api.paean.ai/dashscope/tts` | `Authorization: Bearer <local Paean JWT>` | JSON `{ "text": "…", "voice": "Cherry" }` → `success`, `data.audioUrl`, `data.requestId`, `data.textLength`, `data.voice` |
+| `GET https://api.paean.ai/dashscope/status` | None | `data.configured` and the `data.services.tts` fields `defaultModel`, `defaultVoice`, `models`, `voices` and `voicesByModel` |
+| `POST https://api.paean.ai/dashscope/tts` | `Authorization: Bearer <local Paean JWT>` | JSON `{text, voice?, model?}`. On success, `data` contains `audioUrl`, `requestId`, `textLength`, `voice` and the resolved `model` |
 
 The Bearer token here is the caller's own **Paean JWT**, not a DashScope key, a public application identifier, or a shared token that can be distributed along with the work. First comply with the [security requirements in SKILL.md](../SKILL.md#protect-account-jwts). The JWT may only be loaded in-process by a local script; do not concatenate a real Authorization string in the terminal, and do not print request context via `curl -v` or raw fetch/axios exceptions. Static works must not call these REST endpoints directly with a JWT; at runtime, use the player host's SDK authorization.
 
-The backend code cross-check entry points are `src/routes/dashscope.routes.ts` and `src/services/dashscope-mcp.service.ts`. In the version inspected, the regular route uses `qwen-tts` by default; the response does not report the parsed model revision, so only the "code default value" can be reported, and the specific model version currently live cannot be guaranteed.
+| Voice passed to the CLI | Model selected by the server |
+|---|---|
+| `longanhuan_v3.1` (default), `longanlingxin_v3.1`, `longanfengyue_v3.1`, `xunanchuan_v3.1` | `qwen-audio-3.1-tts-flash` |
+| `Cherry`, `Serena`, `Ethan`, `Chelsie` | `qwen3-tts-flash` |
+
+The CLI requires a voice and sends only `text` and `voice`. The regular API also accepts an explicit model. For example, `qwen-audio-3.1-tts-plus` accepts the four v3.1 voices. Requests that omit both model and voice use the default Flash model and `longanhuan_v3.1`. See `src/config/dashscope-tts.config.ts` and `src/routes/dashscope.routes.ts` in `zero-api` for model resolution and response fields.
 
 The same repository also has `/dashscope/tts-cached` (which accepts `text/voice/lang/model`) and a cache lookup, but this helper only uses the one-off regular endpoint above: the public phrase cache is not the default solution for long narration, cache keys are shared across users, and `lang` is used as the cache key in the inspected cache implementation and is not passed through as a generation language control. Do not silently switch to the cache route just to pick a new model. The inspected regular route does not expose speed, emotion instructions, or voice cloning.
 
@@ -26,7 +31,7 @@ The same repository also has `/dashscope/tts-cached` (which accepts `text/voice/
 
 The compatibility route goes through quota/billing middleware and attempts to save the audio and input text to the user's asset library. Do not switch endpoints on your own for ordinary narration; its return format, quota, and save behavior differ from the regular route. The inspected implementation does not handle `speed`, `response_format`, or `instructions`, so you cannot treat an OpenAI client accepting these fields as Paean supporting them. The cross-check entry points are `src/routes/audio.routes.ts` and `src/routes/index.ts`.
 
-Audio is typically mono / 24 kHz / PCM WAV; go by the actual file header. Upstream URLs expire, so save the audio promptly after generation; do not treat a temporary URL as a permanent deliverable, and do not write signatures into logs. If the API has already returned locally usable media, deliver that file directly and do not regenerate it.
+Audio is typically mono, 24 kHz PCM WAV. Qwen-Audio 3.1 can return a streaming WAV with placeholder lengths for both the RIFF container and its data chunk. When the helper recognizes this pair, it fills in the lengths from the completed download before saving the file. The PCM samples stay unchanged. Upstream URLs expire, so save the audio promptly after generation; do not treat a temporary URL as a permanent deliverable, and do not write signatures into logs. If the API has already returned locally usable media, deliver that file directly and do not regenerate it.
 
 ## Select credentials
 
@@ -42,14 +47,14 @@ An explicit credentials file takes precedence over environment variables. Auto-d
 
 ## Long narration and batch synthesis
 
-The status currently indicates a limit of 512 tokens; tokens are not the same as characters. Split by semantic sentence groups or shots — roughly one to three sentences per segment is usually easier to manage, but still judge based on the content and service limits. Do not cut UTF-8 text by bytes, and do not split a paragraph into one request per word. For multilingual brand names, preserve the correct spelling first; TTS pronunciation may be adjusted after user confirmation, without changing the on-screen copy. Record all pronunciation corrections.
+The current status response omits `maxTokens`, which the CLI displays as `null`. The former value of 512 tokens applied to the old status response. Split long scripts at sentence or shot boundaries, usually one to three sentences per segment. If the service rejects the length, shorten the affected segment. Preserve the spelling of multilingual brand names and record any user-approved pronunciation adjustments.
 
 Create a JSON in the task directory:
 
 ```json
 {
   "segments": [
-    { "id": "zh-01", "voice": "Cherry", "text": "让想法成为可以体验的作品。" },
+    { "id": "zh-01", "voice": "longanhuan_v3.1", "text": "让想法成为可以体验的作品。" },
     { "id": "en-01", "voice": "Chelsie", "text": "Turn your idea into something playable." }
   ]
 }
@@ -79,6 +84,8 @@ The output directory contains `.paean-tts.lock` to prevent duplicate concurrent 
 | 5xx / network failure | Manually retry at most once, only for segments that did not complete; the request may already have been billed. |
 | Unexpected media domain / redirect | Stop, verify the domain the platform actually returns, then adjust the allowlist; do not follow without the JWT. |
 | File digest mismatch / id conflict | Keep all files and investigate, or use a new directory; do not overwrite. |
+
+In October 2026, the old upstream model `qwen-tts` returned HTTP 404 (`InvalidParameter: Model not exist`) and the regular Paean route returned HTTP 500 to callers. The current backend maps that model name to `qwen3-tts-flash`. A new HTTP 500 requires its own diagnosis. Check the server's upstream error code for the failed request.
 
 The script pins the official Paean API origin. Only verified Alibaba OSS and Google Cloud Storage hosts can serve media over HTTPS. A legacy Alibaba HTTP URL is upgraded to HTTPS only when its host matches the allowlist. Requests have timeouts and size limits, reject redirects, and omit authorization headers for media downloads.
 

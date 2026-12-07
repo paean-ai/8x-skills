@@ -71,13 +71,17 @@ export function chooseCredential(candidates) {
   return token;
 }
 
+function isVoiceName(voice) {
+  return typeof voice === 'string' && /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}$/.test(voice);
+}
+
 export function validateJobs(input) {
   if (!Array.isArray(input) || input.length === 0) fail('EMPTY_MANIFEST');
   const used = new Set();
   return input.map(job => {
     if (!job || typeof job !== 'object') fail('INVALID_JOB');
     if (typeof job.id !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(job.id) || used.has(job.id)) fail('INVALID_OR_DUPLICATE_ID');
-    if (typeof job.voice !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(job.voice)) fail('VOICE_REQUIRED');
+    if (!isVoiceName(job.voice)) fail('VOICE_REQUIRED');
     if (typeof job.text !== 'string' || !job.text.trim()) fail('TEXT_REQUIRED');
     used.add(job.id);
     return { id: job.id, voice: job.voice, text: job.text.trim() };
@@ -111,6 +115,17 @@ export function mediaUrl(value) {
   if (oss && url.protocol === 'http:') url.protocol = 'https:';
   if (!(oss || gcs) || url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443')) fail('UNEXPECTED_MEDIA_HOST');
   return url;
+}
+
+function finalizeDashScopeWav(bytes) {
+  // Qwen-Audio 3.1 puts this pair of placeholder sizes in its 24 kHz mono PCM WAV.
+  if (bytes.length < 44 || bytes.readUInt32LE(4) !== 0x7fffffbf || bytes.readUInt32LE(40) !== 0x7fffff9b) return;
+  if (bytes.toString('latin1', 0, 4) !== 'RIFF' || bytes.toString('latin1', 8, 16) !== 'WAVEfmt ' ||
+      bytes.readUInt32LE(16) !== 16 || bytes.readUInt16LE(20) !== 1 || bytes.readUInt16LE(22) !== 1 ||
+      bytes.readUInt32LE(24) !== 24000 || bytes.readUInt32LE(28) !== 48000 || bytes.readUInt16LE(32) !== 2 ||
+      bytes.readUInt16LE(34) !== 16 || bytes.toString('latin1', 36, 40) !== 'data') return;
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.writeUInt32LE(bytes.length - 44, 40);
 }
 
 export function wavInfo(bytes) {
@@ -149,7 +164,7 @@ export async function status({ fetchFn = fetch } = {}) {
   const json = await responseJson(response);
   if (json.success !== true) fail('STATUS_RESPONSE_FAILED');
   return { configured: json.data?.configured === true,
-    voices: (json.data?.services?.tts?.voices || []).filter(v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(v)),
+    voices: (json.data?.services?.tts?.voices || []).filter(isVoiceName),
     maxTokens: Number.isFinite(json.data?.services?.tts?.maxTokens) ? json.data.services.tts.maxTokens : null };
 }
 
@@ -166,7 +181,9 @@ export async function requestAudio(job, token, { fetchFn = fetch } = {}) {
   // Separate unauthenticated GET: never send the Paean JWT to storage.
   const media = await fetchFn(url, { redirect: 'error', signal: AbortSignal.timeout(60000) });
   if (!media.ok) fail(`MEDIA_HTTP_${media.status}`);
+  if (media.status === 206 || media.headers.has('content-range')) fail('PARTIAL_MEDIA_RESPONSE');
   const bytes = await boundedBody(media, MAX_AUDIO);
+  finalizeDashScopeWav(bytes);
   wavInfo(bytes);
   return bytes;
 }

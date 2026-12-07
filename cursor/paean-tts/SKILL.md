@@ -5,7 +5,7 @@ description: Generate speech assets and narration through Paean TTS using the cr
 
 # Paean TTS (Cursor)
 
-Generate fixed dialogue and narration while creating a work. The bundled Node.js CLI uses the creator's local Paean login to request `https://api.paean.ai/dashscope/tts` and save the original WAV. Paean manages the upstream DashScope API key. Cloud synthesis can consume the creator's quota. FFmpeg can adjust the recording's speed while preserving pitch.
+Generate fixed dialogue and narration while creating a work. The bundled Node.js CLI uses the creator's local Paean login to request `https://api.paean.ai/dashscope/tts` and save the audio as WAV. Paean manages the upstream DashScope API key. Cloud synthesis can consume the creator's quota. FFmpeg can adjust the recording's speed while preserving pitch.
 
 > **Using this skill in Cursor.** Install this directory under `~/.cursor/skills/`
 > or the project's `.cursor/skills/`. Cursor also discovers `.agents/skills/` and
@@ -40,13 +40,13 @@ RedNote offline mini-tools cannot call cloud TTS, and their current file allowli
 Run the following commands from this skill directory with Node.js 20 or later. The cloud workflow requires FFmpeg only for speed changes.
 
 1. Use `@paean-ai/paean-cli` 0.2.0 or later (Node.js 20.12+) for local accounts. Run `paean list` and `paean use NAME_OR_ID` to select a saved login, or `paean login` to add one. `paean refresh NAME_OR_ID` renews a valid session and syncs its local files. Run `node scripts/paean_tts.mjs credentials` to inspect the source, field name, presence and expiry of credentials without exposing values. The helper tries `PAEAN_AUTH_TOKEN`, then `PAEAN_TOKEN`, then `~/.paean/credentials.json` (fields `paean_token` or `token`), then `~/.zero/credentials.json` (field `token`). To select a particular file, use `--credentials FILE --token-field FIELD`.
-2. Run `node scripts/paean_tts.mjs status` for the live voice list and service status. It needs no credentials. Stop if `configured: false`. A configured service still requires a valid login and sufficient quota. For an expired managed session, sign in again with `paean login`. For an explicit credential, update its source.
-3. Use the requested language, text and voice. Compare a short line across candidate voices when the choice matters. Listed voices have included `Cherry`, `Serena`, `Ethan` and `Chelsie`. Cherry for Mandarin and Chelsie for English are starting points for an audition. Check current availability.
+2. Run `node scripts/paean_tts.mjs status` for the live voice list. This read-only check needs no login. Stop if `configured: false`. A value of `true` means the server has a DashScope key configured. Synthesis also depends on account access and the upstream service. For an expired managed session, sign in again with `paean login`. For an explicit credential, update its source.
+3. Choose the requested voice from the live list and copy its exact ID, including any period. The service default is `longanhuan_v3.1` on `qwen-audio-3.1-tts-flash`. Selecting a legacy voice such as `Cherry` or `Chelsie` uses `qwen3-tts-flash`. Compare a short line if the choice matters.
 4. Prepare a UTF-8 text file, preview the request and then synthesize.
 
    ```sh
-   node scripts/paean_tts.mjs synthesize --text-file /path/to/vo.txt --voice Cherry --out /path/to/voice-output --dry-run
-   node scripts/paean_tts.mjs synthesize --text-file /path/to/vo.txt --voice Cherry --out /path/to/voice-output
+   node scripts/paean_tts.mjs synthesize --text-file /path/to/vo.txt --voice longanhuan_v3.1 --out /path/to/voice-output --dry-run
+   node scripts/paean_tts.mjs synthesize --text-file /path/to/vo.txt --voice longanhuan_v3.1 --out /path/to/voice-output
    ```
 
 5. For multiple segments, language changes, error handling or integration, read the [API and production guide](references/api-and-production.md). Split longer scripts at meaningful phrases and shot changes.
@@ -54,7 +54,7 @@ Run the following commands from this skill directory with Node.js 20 or later. T
 
 ## Match speech to picture
 
-The cloud endpoint supports `text` and `voice`. Keep stage directions out of spoken text. The helper applies `--speed` locally with FFmpeg's `atempo`, retaining pitch and the original WAV.
+The CLI sends `text` and `voice`. The server resolves the model from the voice. Keep stage directions out of spoken text. The helper applies `--speed` locally with FFmpeg's `atempo`, preserving pitch and keeping the recording at its original speed in a separate file.
 
 ```sh
 node scripts/paean_tts.mjs synthesize --text-file /path/to/vo.txt --voice Chelsie --speed 1.18 --out /path/to/voice-output

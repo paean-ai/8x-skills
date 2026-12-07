@@ -77,6 +77,24 @@ test('status does not send authorization', async () => {
   assert.deepEqual(result, { configured: true, voices: ['Cherry', 'Chelsie'], maxTokens: 512 });
 });
 
+test('status and synthesis accept current and legacy voice names', async () => {
+  const voices = [
+    'longanhuan_v3.1', 'longanlingxin_v3.1', 'longanfengyue_v3.1', 'xunanchuan_v3.1',
+    'Cherry', 'Serena', 'Ethan', 'Chelsie',
+  ];
+  const invalid = [null, 'space name', '../voice', 'x'.repeat(121)];
+  const result = await status({ fetchFn: async () => Response.json({
+    success: true, data: { configured: true, services: { tts: { voices: [...voices, ...invalid] } } },
+  }) });
+  assert.deepEqual(result.voices, voices);
+  for (const voice of voices) {
+    assert.equal(validateJobs([{ ...job, voice }])[0].voice, voice);
+  }
+  for (const voice of invalid) {
+    assert.throws(() => validateJobs([{ ...job, voice }]), /VOICE_REQUIRED/);
+  }
+});
+
 test('POST uses fixed origin, exact supported body; storage gets no credentials', async () => {
   let calls = 0;
   const bytes = await requestAudio(job, fixtureToken, { fetchFn: async (url, options) => {
@@ -126,6 +144,53 @@ test('bounded downloads and WAV truncation detection', async () => {
   await assert.rejects(() => boundedBody(new Response(Buffer.alloc(20)), 10), /RESPONSE_TOO_LARGE/);
   assert.throws(() => wavInfo(Buffer.from('<html>error</html>')), /INVALID_WAV/);
   assert.throws(() => wavInfo(wave().subarray(0, 100)), /TRUNCATED_WAV/);
+});
+
+function dashScopeWav(standard) {
+  const bytes = Buffer.from(standard);
+  bytes.writeUInt32LE(0x7fffffbf, 4);
+  bytes.writeUInt32LE(0x7fffff9b, 40);
+  return bytes;
+}
+
+function serveAudio(bytes) {
+  return async url => url === `${API}/dashscope/tts` ? payload() : new Response(bytes);
+}
+
+test('the downloaded DashScope WAV gets exact lengths and keeps its PCM samples', async t => {
+  const out = await temporary(t);
+  const standard = wave(3.04);
+  const upstream = dashScopeWav(standard);
+  const result = await synthesizeJob({ ...job, voice: 'longanhuan_v3.1' }, {
+    token: fixtureToken, out, fetchFn: serveAudio(upstream),
+  });
+  assert.equal(result.seconds, 3.04);
+  assert.deepEqual(await fs.readFile(result.file), standard);
+  const receipt = JSON.parse(await fs.readFile(path.join(out, 'en-01.receipt.json'), 'utf8'));
+  assert.deepEqual(receipt.rawAudio, { seconds: 3.04, sampleRate: 24000, channels: 1, bits: 16 });
+  const original = await requestAudio(job, fixtureToken, { fetchFn: serveAudio(standard) });
+  assert.deepEqual(original, standard);
+});
+
+test('only the paired DashScope sizes on the observed PCM layout are repaired', async () => {
+  const upstream = dashScopeWav(wave());
+  for (const [offset, value] of [[4, 0xffffffff], [40, 0xffffffff], [16, 18], [24, 44100], [36, 0]]) {
+    const bytes = Buffer.from(upstream);
+    bytes.writeUInt32LE(value, offset);
+    await assert.rejects(() => requestAudio(job, fixtureToken, { fetchFn: serveAudio(bytes) }), /TRUNCATED_WAV/);
+  }
+  for (const bytes of [wave().subarray(0, -2), upstream.subarray(0, -1), upstream.subarray(0, 44)]) {
+    await assert.rejects(() => requestAudio(job, fixtureToken, { fetchFn: serveAudio(bytes) }),
+      /TRUNCATED_WAV|UNSUPPORTED_OR_INVALID_WAV/);
+  }
+});
+
+test('a partial media response cannot be saved as a complete WAV', async () => {
+  const bytes = dashScopeWav(wave()).subarray(0, 100);
+  for (const init of [{ status: 206 }, { headers: { 'Content-Range': 'bytes 0-99/24044' } }]) {
+    const fetchFn = async url => url === `${API}/dashscope/tts` ? payload() : new Response(bytes, init);
+    await assert.rejects(() => requestAudio(job, fixtureToken, { fetchFn }), /PARTIAL_MEDIA_RESPONSE/);
+  }
 });
 
 test('resume is hash checked and never repeats completed synthesis', async t => {
