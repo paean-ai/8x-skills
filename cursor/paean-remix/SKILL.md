@@ -17,6 +17,10 @@ the basis for a new game, recording the full remix lineage so upstream creators 
 > Local global skills are not automatically available to Cloud Agents; use project skills
 > or the user's chosen Cursor sync setup for remote work.
 
+When the creator wants to continue their own published Square work, use `/paean-edit`
+with the existing work's link or hash. It pulls the files for local editing and keeps
+the next release on the original listing.
+
 This skill bundles a self-contained Node script — `scripts/remix.mjs`. It needs Node 18+
 (global `fetch`) and nothing else; source archives are unpacked in-process by
 `scripts/zip.mjs`, so it runs the same on macOS, Linux and Windows.

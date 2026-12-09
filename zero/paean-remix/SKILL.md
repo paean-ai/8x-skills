@@ -13,6 +13,10 @@ the basis for a new game, recording the full remix lineage so upstream creators 
 > `mkdir -p ~/.zero/skills && cp -R <8x-skills>/zero/paean-remix ~/.zero/skills/`. The
 > skill is then auto-offered when a request matches its description.
 
+When the creator wants to continue their own published Square work, use `/paean-edit`
+with the existing work's link or hash. It pulls the files for local editing and keeps
+the next release on the original listing.
+
 This skill bundles a self-contained Node script — `scripts/remix.mjs`. It needs Node 18+
 (global `fetch`) and nothing else; source archives are unpacked in-process by
 `scripts/zip.mjs`, so it runs the same on macOS, Linux and Windows.

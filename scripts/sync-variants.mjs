@@ -124,6 +124,18 @@ function transformSkill(md, variant, skill, prior) {
 }
 
 let changed = 0
+// A standalone editor and publisher must agree on the active account and the
+// site's deployed entry point, even when only one of the skills is installed.
+if ((!selected || selected === 'paean-edit') && existsSync(path.join(SRC, 'paean-edit', 'SKILL.md'))) {
+  for (const name of ['paean-auth.mjs', 'edit-layout.mjs']) {
+    const from = path.join(SRC, 'paean-publish', 'scripts', name)
+    const to = path.join(SRC, 'paean-edit', 'scripts', name)
+    if (existsSync(to) && readFileSync(to).equals(readFileSync(from))) continue
+    changed++
+    if (check) console.log('would update ' + path.relative(root, to))
+    else cpSync(from, to)
+  }
+}
 // Publish must also work when installed alone. Bundle the sessions helper from
 // its canonical submission module before generating any client mirrors.
 // The bundle CLI has additional offline-parser dependencies that publish does not need.

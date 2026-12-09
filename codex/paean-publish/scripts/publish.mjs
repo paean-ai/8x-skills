@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
 import { createZipFromDir } from './zip.mjs'
+import { findEditArtifact, normalizeEditLayout } from './edit-layout.mjs'
 import { readSession, sessionSummary, inspectGit, sessionHistory, submitSession } from './sessions.mjs'
-import { existsSync, openSync, readSync, closeSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { existsSync, openSync, readSync, closeSync, readFileSync, writeFileSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { getPaeanToken, resolveApiBase } from './paean-auth.mjs'
 import path from 'node:path'
 import readline from 'node:readline'
 
@@ -78,7 +80,7 @@ function requireHandleValue(raw) {
 function usage() {
   return [
     'Usage: publish-helper.mjs [--dry-run] [--yes] [--hosting-only] [--allow-secrets]',
-    '                          [--allow-static-only] [--dir <publish-dir>]',
+    '                          [--allow-static-only] [--dir <publish-dir>] [--update <square-hash>]',
     '                          [--desktop-only | --mobile-compatible]',
     '                          [--title <title>] [--summary <text>] [--category <category>] [--tag <tag>]',
     '                          [--handle <subdomain>]',
@@ -94,6 +96,7 @@ function usage() {
     '  or project .clide/creation-session.jsonl (in that order). Missing records are reported pending.',
     '--no-session explicitly skips creation-session backup/linking. No platform sharing is enabled.',
     '--hosting-only uploads directly to Clide hosting without creating a workspace or Square listing.',
+    '--update requires the saved Square app and its owned workspace. It keeps the current handle and gallery visibility.',
     '--dry-run validates and prints the publish directory, archive summary, and safety scan without API calls or local state writes.',
     '--yes skips the interactive public-site confirmation.',
     '--allow-secrets bypasses the high-confidence secret scanner.',
@@ -136,6 +139,13 @@ function parseArgs(argv) {
     if (arg === '--help' || arg === '-h') out.help = true
     else if (arg === '--dry-run') out.dryRun = true
     else if (arg === '--hosting-only' || arg === '--no-square') out.hostingOnly = true
+    else if (arg === '--update') {
+      if (!argv[i + 1] || argv[i + 1].startsWith('--') || ['-h', '-y'].includes(argv[i + 1])) {
+        throw new Error('--update needs a Square app hashKey (use --update=<hash> for a hash resembling a flag).')
+      }
+      out.update = argv[++i]
+    }
+    else if (arg.startsWith('--update=')) out.update = arg.slice('--update='.length)
     else if (arg === '--allow-secrets') out.allowSecrets = true
     else if (arg === '--allow-static-only') out.allowStaticOnly = true
     else if (arg === '--yes' || arg === '-y') out.yes = true
@@ -183,6 +193,8 @@ function parseArgs(argv) {
   // enforced server-side). On --delete it names the owned handle to remove, and
   // is passed through verbatim so older non-conforming handles stay deletable.
   if (!out.delete && out.handle !== undefined) out.handle = requireHandleValue(out.handle)
+  if (out.update !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(out.update)) throw new Error('--update needs a Square app hashKey.')
+  if (out.update && out.delete) throw new Error('--update cannot be combined with --delete.')
   if (out.sessionJsonl !== undefined && (!out.sessionJsonl || out.sessionJsonl.startsWith('--'))) throw new Error('--session-jsonl needs a JSONL file path.')
   if (out.noSession && out.sessionJsonl !== undefined) throw new Error('--session-jsonl and --no-session are mutually exclusive.')
   if (out.noWish && (out.wish !== undefined || out.wishNote !== undefined)) throw new Error('--wish / --wish-note and --no-wish are mutually exclusive.')
@@ -232,58 +244,6 @@ function parseProductFlag(raw) {
   if (!title) throw new Error('--product ' + sku + ' needs a title.')
   if (!Number.isInteger(amount) || amount < 1) throw new Error('--product ' + sku + ' needs a whole-number credits price after the last colon.')
   return { sku, title, amount, currency: 'credits' }
-}
-
-function normalizeApiBase(raw) {
-  let base = String(raw || '').replace(/\/+$/, '')
-  if (base.endsWith('/zero')) base = base.slice(0, -'/zero'.length)
-  return base || 'https://api.paean.ai'
-}
-
-// Resolve the Paean API base. PAEAN_API_BASE is an explicit override and is
-// always honoured. ZERO_API_BASE / ZERO_CLI_BASE_URL are accepted only when
-// they actually point at the Paean API: ZERO_CLI_BASE_URL is commonly set to
-// the LLM gateway (e.g. an Anthropic-compatible provider URL), which is NOT
-// the Paean API — blindly using it would route every request at the wrong host.
-function resolveApiBase() {
-  const paeanHost = /(^|\.)paean\.ai$/i
-  for (const raw of [process.env.PAEAN_API_BASE, process.env.ZERO_API_BASE, process.env.ZERO_CLI_BASE_URL]) {
-    if (!raw) continue
-    if (raw === process.env.PAEAN_API_BASE || paeanHost.test(hostOf(raw))) return normalizeApiBase(raw)
-  }
-  return 'https://api.paean.ai'
-}
-function hostOf(base) {
-  try { return new URL(base).hostname } catch { return String(base).split('/')[0] || '' }
-}
-
-function credentialFiles() {
-  const files = []
-  if (process.env.PAEAN_CREDENTIALS_FILE) return [process.env.PAEAN_CREDENTIALS_FILE]
-  if (process.env.ZERO_CONFIG_DIR) files.push(path.join(process.env.ZERO_CONFIG_DIR, 'credentials.json'))
-  files.push(path.join(homedir(), '.paean', 'credentials.json'))
-  files.push(path.join(homedir(), '.zero', 'credentials.json'))
-  return files
-}
-
-function getPaeanToken() {
-  const override = process.env.PAEAN_AUTH_TOKEN || process.env.PAEAN_API_KEY
-  if (override) return override
-  for (const file of credentialFiles()) {
-    try {
-      const credentials = JSON.parse(readFileSync(file, 'utf8'))
-      for (const key of ['token', 'apiKey', 'paean_token', 'authToken', 'accessToken']) {
-        const token = credentials?.[key]
-        if (typeof token !== 'string') continue
-        const value = token.trim().replace(/^Bearer\s+/i, '').trim()
-        if (value) return value
-      }
-    } catch {
-      // Try the next credential file.
-    }
-  }
-  if (process.env.PAEAN_CREDENTIALS_FILE) throw new Error('Check PAEAN_CREDENTIALS_FILE. The selected file must contain a readable Paean credential.')
-  return ''
 }
 
 function normalizePattern(pattern) {
@@ -371,8 +331,9 @@ function isIgnored(relProject, relPublish, patterns) {
   return false
 }
 
-function hasTopLevelIndex(dir) {
-  return existsSync(path.join(dir, 'index.html')) && statSync(path.join(dir, 'index.html')).isFile()
+function hasSiteEntry(dir, indexFile) {
+  const entry = path.join(dir, indexFile)
+  return existsSync(entry) && statSync(entry).isFile()
 }
 
 function packageManager(projectRoot) {
@@ -422,19 +383,19 @@ async function run(command, args, opts = {}) {
   })
 }
 
-function detectPublishDir(projectRoot, explicitDir) {
+function detectPublishDir(projectRoot, explicitDir, indexFile) {
   if (explicitDir) {
     const dir = path.resolve(projectRoot, explicitDir)
     if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error('Publish directory does not exist: ' + explicitDir)
-    if (!hasTopLevelIndex(dir)) throw new Error('Publish directory must contain a top-level index.html: ' + explicitDir)
+    if (!hasSiteEntry(dir, indexFile)) throw new Error('Publish directory must contain ' + indexFile + ': ' + explicitDir)
     return dir
   }
 
   for (const candidate of PUBLISH_DIR_CANDIDATES) {
     const dir = path.join(projectRoot, candidate)
-    if (existsSync(dir) && statSync(dir).isDirectory() && hasTopLevelIndex(dir)) return dir
+    if (existsSync(dir) && statSync(dir).isDirectory() && hasSiteEntry(dir, indexFile)) return dir
   }
-  if (hasTopLevelIndex(projectRoot)) return projectRoot
+  if (hasSiteEntry(projectRoot, indexFile)) return projectRoot
   return null
 }
 
@@ -469,14 +430,14 @@ function runtimeCompatibility(runtime, allowStaticOnly) {
   }
 }
 
-async function resolvePublishDir(projectRoot, explicitDir) {
-  let dir = detectPublishDir(projectRoot, explicitDir)
+async function resolvePublishDir(projectRoot, explicitDir, indexFile = 'index.html') {
+  let dir = detectPublishDir(projectRoot, explicitDir, indexFile)
   if (dir) return dir
   if (!explicitDir && hasBuildScript(projectRoot)) {
     const [cmd, args] = packageManager(projectRoot)
     console.log('No publishable output found. Running ' + cmd + ' ' + args.join(' ') + '...')
     await run(cmd, args, { cwd: projectRoot })
-    dir = detectPublishDir(projectRoot, undefined)
+    dir = detectPublishDir(projectRoot, undefined, indexFile)
     if (dir) return dir
   }
   throw new Error('No publishable static directory found. Expected top-level index.html in dist, build, out, .output/public, public, or project root. For built apps, publish the built output directory, not source.')
@@ -652,19 +613,36 @@ function loadState(projectRoot) {
   const file = path.join(projectRoot, CLIDE_STATE_DIR, CLIDE_STATE_FILE)
   if (!existsSync(file)) return {}
   try {
-    return JSON.parse(readFileSync(file, 'utf8'))
+    const state = JSON.parse(readFileSync(file, 'utf8'))
+    if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error()
+    return state
   } catch {
-    return {}
+    throw new Error('Cannot read ' + file + '. Restore the saved binding before publishing.')
+  }
+}
+
+function writeState(projectRoot, state) {
+  const dir = path.join(projectRoot, CLIDE_STATE_DIR)
+  mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, CLIDE_STATE_FILE)
+  const temp = file + '.' + randomUUID() + '.tmp'
+  try {
+    writeFileSync(temp, JSON.stringify(state, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+    renameSync(temp, file)
+  } finally {
+    rmSync(temp, { force: true })
   }
 }
 
 function saveState(projectRoot, input) {
-  const dir = path.join(projectRoot, CLIDE_STATE_DIR)
-  mkdirSync(dir, { recursive: true })
   const state = {
     mode: input.mode,
     handle: input.handle,
     workspaceHashKey: input.workspaceHashKey,
+    workspaceOrigin: input.workspaceOrigin,
+    editLayout: input.editLayout,
+    editArtifactId: input.editArtifactId,
+    editMetadata: input.editMetadata,
     squareAppHashKey: input.squareAppHashKey,
     url: input.url,
     shareUrl: input.shareUrl,
@@ -681,13 +659,14 @@ function saveState(projectRoot, input) {
     access: input.access,
     creationSession: input.creationSession,
   }
-  writeFileSync(path.join(dir, CLIDE_STATE_FILE), JSON.stringify(state, null, 2) + '\n', 'utf8')
+  writeState(projectRoot, state)
+  return state
 }
 
 function saveSessionResult(projectRoot, creationSession) {
   const publishedState = loadState(projectRoot)
   publishedState.creationSession = creationSession
-  writeFileSync(path.join(projectRoot, CLIDE_STATE_DIR, CLIDE_STATE_FILE), JSON.stringify(publishedState, null, 2) + '\n', 'utf8')
+  writeState(projectRoot, publishedState)
 }
 
 function markStateUnpublished(projectRoot, { handle, squareAppHashKey, siteDeleted }) {
@@ -711,7 +690,7 @@ function markStateUnpublished(projectRoot, { handle, squareAppHashKey, siteDelet
     delete state.playUrl
     delete state.archiveUrl
   }
-  writeFileSync(file, JSON.stringify(state, null, 2) + '\n', 'utf8')
+  writeState(projectRoot, state)
 }
 
 function readManifest(projectRoot) {
@@ -797,9 +776,10 @@ function resolveLicense(projectRoot, args) {
 // The clide.json `access` block: how the app is sold. Flags override the
 // manifest; with neither, `null` means "keep whatever the listing has" (the
 // server treats an omitted `access` as no change, and a first publish as free).
-function resolveAccess(projectRoot, args) {
+function resolveAccess(projectRoot, args, currentAccess) {
   const manifest = readManifest(projectRoot)
-  const fromManifest = manifest && manifest.access && typeof manifest.access === 'object' ? manifest.access : null
+  const source = currentAccess === undefined ? manifest?.access : currentAccess
+  const fromManifest = source && typeof source === 'object' ? source : null
   const flagged = args.price !== undefined || args.free || args.standalone !== undefined || args.products.length > 0
   if (!flagged) return fromManifest ? normalizeAccess(fromManifest) : null
   const base = fromManifest ? normalizeAccess(fromManifest) : { model: 'free', price: null, standalone: undefined, products: [] }
@@ -1001,6 +981,97 @@ async function apiRequest(method, pathname, token) {
   return await readJsonResponse(res, pathname)
 }
 
+function boundUpdate(args, state) {
+  if (args.update === undefined && state.workspaceOrigin !== 'edit') return null
+  const hashKey = args.update ?? state.squareAppHashKey
+  if (!hashKey || state.squareAppHashKey !== hashKey || state.mode !== 'square' ||
+      typeof state.workspaceHashKey !== 'string' || !state.workspaceHashKey.trim()) {
+    throw new Error('Updating an existing work requires a matching Square app and workspace binding in .clide/publish.json.')
+  }
+  if (args.hostingOnly || args.handle !== undefined) throw new Error('An existing Square update cannot use --hosting-only or --handle.')
+  return hashKey
+}
+
+function requirePublishToken() {
+  const token = getPaeanToken()
+  if (!token) throw new Error('Paean credentials not found. Run paean login, or configure PAEAN_AUTH_TOKEN for this process.')
+  return token
+}
+
+async function currentVisibility(app, pathname, token) {
+  // Square detail currently omits the listing status. The anonymous hash route
+  // checks it before age access. /access accepts unlisted apps but rejects takedowns.
+  const response = await fetch(API_BASE + pathname)
+  const body = await response.json()
+  if (response.ok && body.success === true && body.data?.hashKey === app.hashKey) return 'public'
+  if (response.status === 403 && body.code === 'APP_AGE_RESTRICTED') return 'public'
+  if (response.status === 404 && body.error === 'app not found') {
+    const access = await apiRequest('GET', pathname + '/access', token)
+    if (access.hashKey === app.hashKey && access.viewer === 'owner') return 'unlisted'
+  }
+  throw new Error('Could not verify the existing Square listing visibility for ' + app.hashKey + '.')
+}
+
+async function publishedSites(token, workspaceHashKey) {
+  const artifacts = await apiRequest('GET', '/v2/workspace/' + encodeURIComponent(workspaceHashKey) + '/artifacts?kind=published-site&limit=500', token)
+  if (artifacts.workspaceHashKey !== workspaceHashKey || !Array.isArray(artifacts.items)) throw new Error('Cannot verify publish history for the bound workspace.')
+  return artifacts.items
+}
+
+async function verifyUpdate(hashKey, state, token) {
+  const pathname = '/square/apps/' + encodeURIComponent(hashKey)
+  const { data: app } = await apiRequest('GET', pathname, token)
+  if (app?.hashKey !== hashKey || app.isOwner !== true || app.workspaceHashKey !== state.workspaceHashKey) {
+    throw new Error('The active account does not own the bound Square app and workspace. Verify .clide/publish.json and the selected account.')
+  }
+  if (!app.publishedSiteHandle || (state.handle && app.publishedSiteHandle !== state.handle)) {
+    throw new Error('The existing Square handle does not match the saved project. Refresh the binding before updating.')
+  }
+  if (typeof app.title !== 'string' || typeof app.summary !== 'string' ||
+      typeof app.category !== 'string' || !Array.isArray(app.tags)) {
+    throw new Error('Cannot preserve the current listing metadata from the Square app response.')
+  }
+  const visibility = await currentVisibility(app, pathname, token)
+  const artifact = findEditArtifact(await publishedSites(token, state.workspaceHashKey), app.publishedSiteHandle)
+  const layout = normalizeEditLayout(artifact?.metadata)
+  if (!layout) throw new Error('Cannot verify the previous site directory and entry from workspace artifacts. No files were uploaded.')
+  const artifactId = Number.isSafeInteger(artifact.id) && artifact.id > 0 ? artifact.id : undefined
+  if (state.editArtifactId !== undefined && state.editArtifactId !== artifactId) {
+    throw new Error('The latest published revision differs from this checkout. Check out the current work in a new directory and merge your local edits before publishing.')
+  }
+  if (state.editLayout !== undefined && JSON.stringify(normalizeEditLayout(state.editLayout)) !== JSON.stringify(layout)) {
+    throw new Error('The saved site directory or entry differs from the latest workspace artifact. Refresh the checkout before updating.')
+  }
+  return { app, layout, visibility, artifactId }
+}
+
+async function updatedArtifactId(update, token) {
+  const items = await publishedSites(token, update.app.workspaceHashKey)
+  const handle = update.app.publishedSiteHandle
+  const latest = findEditArtifact(items, handle)
+  const previous = findEditArtifact(items.slice(items.indexOf(latest) + 1), handle)
+  // A Square response has no artifact ID. Only advance the local binding if
+  // exactly one deployment for this handle appeared since our preflight.
+  if (!Number.isSafeInteger(latest?.id) || latest.id <= update.artifactId || previous?.id !== update.artifactId ||
+      JSON.stringify(normalizeEditLayout(latest.metadata)) !== JSON.stringify(update.layout)) {
+    throw new Error('The new deployment could not be uniquely identified in the workspace publish history.')
+  }
+  return latest.id
+}
+
+const LISTING_FIELDS = ['title', 'summary', 'category', 'tags', 'desktopOnly']
+
+function updateListingMetadata(args, manifest, baseline, app) {
+  const metadata = {}
+  for (const key of LISTING_FIELDS) {
+    const flag = key === 'tags' ? (args.tags.length ? normalizedTags(args.tags) : undefined) : args[key]
+    const local = manifest?.[key]
+    const edited = baseline && local !== undefined && JSON.stringify(local) !== JSON.stringify(baseline[key])
+    metadata[key] = flag ?? (edited ? local : app?.[key] ?? baseline?.[key] ?? local)
+  }
+  return metadata
+}
+
 // A workspace handed over by paean-remix still holds the upstream clone. Zip
 // import adds and overwrites but never removes, so on the FIRST publish into
 // such a workspace drop every file that is not in this archive — otherwise
@@ -1030,9 +1101,10 @@ async function createWorkspace(token, metadata) {
   return json.workspace.hashKey
 }
 
-async function importZipDirect(token, workspaceHashKey, zipData) {
+async function importZipDirect(token, workspaceHashKey, zipData, pathPrefix) {
   const form = new FormData()
   form.append('archive', new Blob([zipData], { type: 'application/zip' }), 'project.zip')
+  if (pathPrefix) form.append('path', pathPrefix)
   const res = await fetch(API_BASE + '/v2/workspace/' + encodeURIComponent(workspaceHashKey) + '/files/zip', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token },
@@ -1041,7 +1113,7 @@ async function importZipDirect(token, workspaceHashKey, zipData) {
   return await readJsonResponse(res, '/v2/workspace/:hashKey/files/zip')
 }
 
-async function importZipViaPresign(token, workspaceHashKey, zipData) {
+async function importZipViaPresign(token, workspaceHashKey, zipData, pathPrefix) {
   const pre = await apiJson('/v2/workspace/' + encodeURIComponent(workspaceHashKey) + '/files/zip/presign', token, {})
   if (!pre.uploadUrl || !pre.stagingKey) throw new Error('Presign response missing uploadUrl or stagingKey')
   const put = await fetch(pre.uploadUrl, {
@@ -1055,17 +1127,30 @@ async function importZipViaPresign(token, workspaceHashKey, zipData) {
   }
   return await apiJson('/v2/workspace/' + encodeURIComponent(workspaceHashKey) + '/files/zip/commit', token, {
     stagingKey: pre.stagingKey,
+    path: pathPrefix || undefined,
   })
 }
 
-async function importZip(token, workspaceHashKey, zipData) {
+async function importZip(token, workspaceHashKey, zipData, pathPrefix) {
   if (zipData.length > DIRECT_ZIP_UPLOAD_MAX_BYTES) {
-    return await importZipViaPresign(token, workspaceHashKey, zipData)
+    return await importZipViaPresign(token, workspaceHashKey, zipData, pathPrefix)
   }
-  return await importZipDirect(token, workspaceHashKey, zipData)
+  return await importZipDirect(token, workspaceHashKey, zipData, pathPrefix)
 }
 
-async function publishSquare(token, workspaceHashKey, metadata, remix, handle, access, wish) {
+function verifyUpdatedFiles(result, workspaceHashKey, pathPrefix, files) {
+  const expected = new Set(files.map(file => path.posix.join(pathPrefix, file)))
+  const wrongWorkspace = result.workspaceHashKey !== undefined && result.workspaceHashKey !== workspaceHashKey
+  const wrongCount = (result.fileCount ?? result.files?.length) !== expected.size
+  const wrongFiles = result.files !== undefined && (!Array.isArray(result.files) ||
+    result.files.length !== expected.size || new Set(result.files).size !== expected.size ||
+    result.files.some(file => !expected.has(file)))
+  if (wrongWorkspace || wrongCount || wrongFiles || result.skipped?.length) {
+    throw new Error('The workspace did not confirm every uploaded file at the intended path. Inspect the import before retrying. The site was not republished.')
+  }
+}
+
+async function publishSquare(token, workspaceHashKey, metadata, remix, handle, access, wish, update) {
   const body = {
     workspaceHashKey,
     title: metadata.title,
@@ -1073,9 +1158,9 @@ async function publishSquare(token, workspaceHashKey, metadata, remix, handle, a
     category: metadata.category,
     desktopOnly: metadata.desktopOnly,
     tags: metadata.tags,
-    pathPrefix: '',
-    indexFile: 'index.html',
-    visibility: 'public',
+    pathPrefix: update?.layout.pathPrefix ?? '',
+    indexFile: update?.layout.indexFile ?? 'index.html',
+    visibility: update?.visibility ?? 'public',
   }
   // Omitted entirely when not requested, so the server keeps the app's current
   // subdomain (or assigns a random one on first publish).
@@ -1191,15 +1276,17 @@ async function unpublishHandle(handle, token, allowMissing = false) {
   return await readJsonResponse(res, '/publish/:handle')
 }
 
-async function confirmPublicPublish(args, summary, publishDir, projectRoot, metadata, effectiveHandle, access) {
+async function confirmPublicPublish(args, summary, publishDir, projectRoot, metadata, effectiveHandle, access, update) {
   if (args.yes) return
   if (!process.stdin.isTTY) {
-    throw new Error('Public hosting requires confirmation. Re-run with --yes after confirming the public *.clide.app site' + (args.hostingOnly ? ' (no Square listing).' : ' and Apps Square listing.'))
+    throw new Error(update ? 'Re-run with --yes to update the existing Square work.' : 'Public hosting requires confirmation. Re-run with --yes after confirming the public *.clide.app site' + (args.hostingOnly ? ' (no Square listing).' : ' and Apps Square listing.'))
   }
   console.log('')
   console.log(args.hostingOnly ? 'Public Clide hosting confirmation (no Square listing)' : 'Public Apps Square publish confirmation')
   console.log('This will upload ' + summary.fileCount + ' files (' + summary.totalBytes + ' bytes) from ' + (relativeUnix(projectRoot, publishDir) || '.') + '.')
-  if (effectiveHandle) {
+  if (update) {
+    console.log('Updating ' + update.app.hashKey + ' at ' + effectiveHandle + '.clide.app (gallery visibility: ' + update.visibility + ').')
+  } else if (effectiveHandle) {
     console.log('The site will be reachable at https://' + effectiveHandle + '.clide.app/' + (args.hostingOnly ? ' and will not be listed in Apps Square.' : ' and listed publicly in Paean Apps Square.'))
     if (args.handle) console.log('Claiming that subdomain needs an active paid Paean subscription and costs 30 credits (vs 5 for an assigned one).')
     else if (args.hostingOnly) console.log('Reusing the hosting handle saved in .clide/publish.json.')
@@ -1308,15 +1395,24 @@ async function main() {
     return
   }
 
-  const publishDir = await resolvePublishDir(projectRoot, args.dir)
   const previousState = loadState(projectRoot)
+  const updateHash = boundUpdate(args, previousState)
+  const updateToken = updateHash && !args.dryRun ? requirePublishToken() : undefined
+  const update = updateToken ? await verifyUpdate(updateHash, previousState, updateToken) : null
+  const layout = updateHash ? update?.layout ?? normalizeEditLayout(previousState.editLayout) : null
+  if (previousState.workspaceOrigin === 'edit' && !layout) {
+    throw new Error('This checkout has no verified site directory and entry. Restore the deployment layout before publishing.')
+  }
+  const indexFile = layout?.indexFile ?? 'index.html'
+  const checkoutDir = previousState.workspaceOrigin === 'edit' ? previousState.publishDir || layout.pathPrefix || '.' : undefined
+  const publishDir = await resolvePublishDir(projectRoot, args.dir || checkoutDir, indexFile)
   const previousHostingHandle = previousState.mode === 'hosting-only' && typeof previousState.handle === 'string'
     ? previousState.handle
     : undefined
   if (args.hostingOnly && previousHostingHandle && args.handle && args.handle !== previousHostingHandle) {
     throw new Error('This project is already hosted at ' + previousHostingHandle + '.clide.app. Refusing to create a second site implicitly; rename or delete the existing deployment explicitly first.')
   }
-  const effectiveHandle = args.hostingOnly ? (args.handle || previousHostingHandle) : args.handle
+  const effectiveHandle = updateHash ? update?.app.publishedSiteHandle ?? previousState.handle : args.hostingOnly ? (args.handle || previousHostingHandle) : args.handle
   // Only use a caller-selected transcript or the project's reserved snapshot.
   // Never guess from the newest conversation in a user's global history.
   const sessionFile = args.noSession ? undefined : args.sessionJsonl ?? (!args.hostingOnly ? process.env.PAEAN_SESSION_JSONL || undefined : undefined)
@@ -1330,23 +1426,32 @@ async function main() {
       : { status: 'pending', reason: 'missing-session-jsonl' }
   const serverRuntime = detectServerRuntime(projectRoot)
   const compatibility = runtimeCompatibility(serverRuntime, args.allowStaticOnly)
-  const patterns = getClideIgnorePatterns(projectRoot, !args.dryRun)
+  const patterns = getClideIgnorePatterns(projectRoot, !args.dryRun && !updateHash)
   const files = collectFiles(projectRoot, publishDir, patterns)
-  if (!files.includes('index.html')) throw new Error('Publish archive must include top-level index.html after .clideignore filtering.')
+  if (!files.includes(indexFile)) throw new Error('Publish archive must include ' + indexFile + ' after .clideignore filtering.')
   if (files.length === 0) throw new Error('Publish archive would contain no files.')
 
-  const resolvedTitle = resolveTitle(projectRoot, publishDir, args)
-  const metadata = {
+  const manifest = updateHash ? readManifest(projectRoot) : null
+  if (updateHash && existsSync(path.join(projectRoot, MANIFEST_FILE)) && (!manifest || Array.isArray(manifest))) {
+    throw new Error('Correct the invalid clide.json before updating this work.')
+  }
+  const resolvedTitle = updateHash ? { source: args.title ? 'flag' : 'existing Square app / edited manifest' } : resolveTitle(projectRoot, publishDir, args)
+  const metadata = updateHash ? updateListingMetadata(args, manifest, previousState.editMetadata, update?.app) : {
     title: resolvedTitle.title,
     summary: resolveSummary(projectRoot, args),
     category: resolveCategory(projectRoot, args),
     ...resolveDeviceDistribution(projectRoot, args),
     tags: resolveTags(projectRoot, args),
   }
-  const license = resolveLicense(projectRoot, args)
-  const remix = resolveRemix(projectRoot)
-  const access = args.hostingOnly ? null : resolveAccess(projectRoot, args)
-  const wish = resolveWish(projectRoot, args)
+  const license = updateHash ? manifest?.license : resolveLicense(projectRoot, args)
+  const remix = updateHash ? null : resolveRemix(projectRoot)
+  const accessOptions = args.price !== undefined || args.free || args.standalone !== undefined || args.products.length > 0
+  if (update && accessOptions && (!update.app.access || !Array.isArray(update.app.access.products))) {
+    throw new Error('Cannot change pricing without the current complete Square access catalogue.')
+  }
+  const access = args.hostingOnly || (updateHash && !accessOptions) ? null
+    : resolveAccess(projectRoot, args, updateHash ? update?.app.access ?? previousState.access ?? null : undefined)
+  const wish = updateHash && !args.wish && !args.noWish && args.wishNote === undefined ? null : resolveWish(projectRoot, args)
   const titleWarning = resolvedTitle.source === 'directory-name'
     ? 'Title fell back to the directory name. Pass --title with a name that reflects the game theme/gameplay.'
     : undefined
@@ -1363,7 +1468,11 @@ async function main() {
       action: 'dry-run',
       publishDir: relativeUnix(projectRoot, publishDir) || '.',
       mode: args.hostingOnly ? 'hosting-only' : 'square',
-      destination: args.hostingOnly ? 'Clide hosting only (*.clide.app; no Apps Square listing)' : 'Paean Apps Square public listing + *.clide.app',
+      destination: updateHash ? 'Existing Square work and Clide site' : args.hostingOnly ? 'Clide hosting only (*.clide.app; no Apps Square listing)' : 'Paean Apps Square public listing + *.clide.app',
+      ...(updateHash ? {
+        squareAppHashKey: updateHash, workspaceHashKey: previousState.workspaceHashKey, editLayout: layout,
+        verification: 'Local preview. Ownership, deployment layout, visibility and live listing metadata are verified before upload.',
+      } : {}),
       creationSession: sessionPlan,
       ignoredBy: CLIDE_IGNORE_FILE,
       writesLocalState: false,
@@ -1371,7 +1480,7 @@ async function main() {
       // one. A value here is a subscriber-only claim, verified on publish.
       requestedHandle: args.handle || null,
       effectiveHandle: effectiveHandle || null,
-      effectiveHandleSource: args.handle ? 'flag' : previousHostingHandle ? 'saved-state' : 'server-assigned',
+      effectiveHandleSource: args.handle ? 'flag' : updateHash || previousHostingHandle ? 'saved-state' : 'server-assigned',
       requestedUrl: effectiveHandle ? 'https://' + effectiveHandle + '.clide.app/' : null,
       runtimeCompatibility: compatibility,
       metadata,
@@ -1396,14 +1505,13 @@ async function main() {
     throw new Error('Publish blocked: ' + compatibility.reason + ' Detected ' + compatibility.detected.configFile + ' (' + compatibility.detected.features.join(', ') + '). Use the project\'s Worker deployment workflow, or pass --allow-static-only only after the user accepts that backend/API features will not work.')
   }
 
-  await confirmPublicPublish(args, summary, publishDir, projectRoot, metadata, effectiveHandle, access)
+  await confirmPublicPublish(args, summary, publishDir, projectRoot, metadata, effectiveHandle, access, update)
   if (mediaWarnings.length > 0) {
     console.warn('Asset warnings:')
     for (const warning of mediaWarnings) console.warn('  - ' + warning)
   }
-  const token = getPaeanToken()
-  if (!token) throw new Error('Paean credentials not found. Run paean login, or configure PAEAN_AUTH_TOKEN for this process.')
-  const ensuredFiles = args.hostingOnly ? [] : ensureProjectFiles(projectRoot, metadata, license, remix, access, wish)
+  const token = updateToken ?? requirePublishToken()
+  const ensuredFiles = args.hostingOnly || updateHash ? [] : ensureProjectFiles(projectRoot, metadata, license, remix, access, wish)
   if (ensuredFiles.length > 0) console.log('Wrote project metadata: ' + ensuredFiles.join(', '))
   const zip = await zipFiles(publishDir, files)
   try {
@@ -1450,7 +1558,7 @@ async function main() {
       }, null, 2))
       return
     }
-    const state = loadState(projectRoot)
+    const state = previousState
     let workspaceHashKey = typeof state.workspaceHashKey === 'string' && state.workspaceHashKey ? state.workspaceHashKey : undefined
     if (!workspaceHashKey) {
       console.log('Creating Paean workspace...')
@@ -1459,8 +1567,21 @@ async function main() {
       console.log('Reusing Paean workspace ' + workspaceHashKey + '...')
     }
     console.log('Uploading ' + files.length + ' files from ' + (relativeUnix(projectRoot, publishDir) || '.') + ' to workspace...')
-    const imported = await importZip(token, workspaceHashKey, zip.data)
-    if (state.workspaceOrigin === 'remix' && !state.publishedAt) {
+    let importPath = layout?.pathPrefix
+    // The workspace importer unwraps a single common leading directory.
+    // Add it back for checkouts whose custom entry and all assets live under it.
+    if (update && files[0].includes('/')) {
+      const firstDirectory = files[0].split('/')[0]
+      if (files.every(file => file.startsWith(firstDirectory + '/'))) importPath = path.posix.join(importPath || '', firstDirectory)
+    }
+    if (update?.artifactId && state.editArtifactId === undefined) {
+      // Upgrade legacy local bindings before the first write so an interrupted
+      // release leaves a known revision for the next invocation.
+      writeState(projectRoot, { ...state, workspaceOrigin: 'edit', editLayout: layout, editArtifactId: update.artifactId })
+    }
+    const imported = await importZip(token, workspaceHashKey, zip.data, importPath)
+    if (update) verifyUpdatedFiles(imported, workspaceHashKey, layout.pathPrefix, files)
+    if (!update && state.workspaceOrigin === 'remix' && !state.publishedAt) {
       const pruned = await pruneWorkspaceLeftovers(token, workspaceHashKey, files)
       if (pruned.removed.length) {
         console.log('Removed ' + pruned.removed.length + ' clone-only file(s) from the reused remix workspace: ' +
@@ -1468,13 +1589,22 @@ async function main() {
       }
       if (pruned.truncated) console.log('Warning: workspace listing was truncated; some clone-only files may remain.')
     }
-    console.log('Publishing public Square listing...')
-    const app = await publishSquare(token, workspaceHashKey, metadata, remix, args.handle, access, wish)
+    console.log(update ? 'Updating existing Square work...' : 'Publishing public Square listing...')
+    const app = await publishSquare(token, workspaceHashKey, metadata, remix, args.handle, access, wish, update)
+    if (update && (app.hashKey !== updateHash || app.publishedSiteHandle !== update.app.publishedSiteHandle)) {
+      throw new Error('The publish response differs from the bound Square app or handle. The remote release requires inspection. The saved binding was preserved.')
+    }
     const shareUrl = 'https://www.8x.gg/apps/' + encodeURIComponent(app.hashKey)
     // Persist the successful public release before the optional network follow-up:
     // an interrupted backup must never erase the handle/hash needed for recovery.
-    saveState(projectRoot, {
+    const savedState = saveState(projectRoot, {
       mode: 'square',
+      workspaceOrigin: update ? 'edit' : undefined,
+      editLayout: update?.layout,
+      editArtifactId: update?.artifactId,
+      // Save the local values we have already accounted for. A later remote
+      // edit or one-off CLI override must not be reset by the same local file.
+      editMetadata: update ? Object.fromEntries(LISTING_FIELDS.map(key => [key, manifest?.[key]])) : undefined,
       handle: app.publishedSiteHandle,
       workspaceHashKey,
       squareAppHashKey: app.hashKey,
@@ -1491,6 +1621,14 @@ async function main() {
       access: app.access || access || undefined,
       creationSession: preparedSession ? { status: 'pending', reason: 'session-submission-not-finished' } : sessionPlan,
     })
+    if (update?.artifactId) {
+      try {
+        savedState.editArtifactId = await updatedArtifactId(update, token)
+        writeState(projectRoot, savedState)
+      } catch (error) {
+        throw new Error('Square published ' + shareUrl + ', but revision verification failed. The prior revision binding was kept. Check out the current work in a new directory and compare before publishing again. ' + error.message)
+      }
+    }
     const creationSession = preparedSession
       ? await submitSession({ apiBase: API_BASE, token, selectedHistory, prepared: preparedSession, appHash: app.hashKey }) : sessionPlan
     saveSessionResult(projectRoot, creationSession)
@@ -1506,7 +1644,7 @@ async function main() {
       playUrl: app.playUrl,
       handle: app.publishedSiteHandle || null,
       requestedHandle: args.handle || null,
-      status: app.status || 'listed',
+      status: app.status || (update?.visibility === 'unlisted' ? 'unlisted' : 'listed'),
       // The server's view of how the app is sold (free / paid + price,
       // standalone policy, products) — what the listing actually says.
       access: app.access || null,

@@ -11,6 +11,7 @@ const asset = '11111111-1111-4111-8111-111111111111'
 const commands = [
   ['paean-publish/scripts/publish.mjs', '--hosting-only', '--dir', 'dist', '--handle', 'fixture', '--yes'],
   ['paean-remix/scripts/remix.mjs', 'fixture', '--dry-run'],
+  ['paean-edit/scripts/edit.mjs', '--list'],
   ['paean-sessions/scripts/sessions.mjs', 'list'],
   ['paean-publish/scripts/sessions.mjs', 'status', '--asset', asset],
   ['paean-wishes/scripts/wishes.mjs', 'pull', '--mine'],
