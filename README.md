@@ -24,6 +24,7 @@ generated skill ZIP to **Red Skill**, and generated *work* ZIPs to **Mini-tools*
 | **paean-tts** | Generate game dialogue, spoken tutorials, pronunciation samples, and demo-video narration through Paean TTS using the creator's login. Includes a local CLI, resumable WAV output, and optional pitch-preserving speed adjustment. |
 | **paean-sdk** | Design and integrate cloud save, ranking, paid access/IAP, rewarded ads/IAA, multiplayer rooms, AI including runtime TTS/read-aloud, shared data, and sharing. One entry routes to focused capability design guides; includes an integration module and offline mock host. |
 | **paean-publish** | Deploy a static frontend (top-level `index.html`) to `*.clide.app` either as hosting-only (`--hosting-only`, no Apps Square row) or as a public Square listing. Supports custom handles, secret scanning, `--wish <hashKey>` fulfillment linking, and Worker/D1/R2 compatibility checks. Also guides tips (including self-tips), Express Boost, and creator content Boost for existing Square works. |
+| **[paean-edit](claude-code/paean-edit/SKILL.md)** | Pull the files of a Square work you own into a local project, make changes, and publish the next version to the same listing and play URL. |
 | **[paean-wishes](claude-code/paean-wishes/SKILL.md)** | Pull, search, and fulfill the live online Wish List (`许愿单`) via CLI (`wishes.mjs pull --unfulfilled`) or MCP (`search_wishes` / `get_wish`), `prepare` a local project (`WISH.md` + `clide.json.wish`), or post a new wish (10 credits, no agent job started). |
 | **paean-convert-to-ad** | Convert a finished work into an HTML5 playable-ad bundle (Google Ads `MEDIA_BUNDLE`): find the seam that opens straight into core play, tune a showcase run, auto-play then hand over control, exit to the store, and self-check that the bundle is fully offline. |
 | **paean-convert-to-rednote** | Convert a finished work into a RedNote (Xiaohongshu) mini-tool: a fully offline zip on a Chrome 61 baseline. Ships the build pipeline, compatibility and artifact audits, plus a release standard for source credit in automatic demos and entry UI, optional virtual landscape with mapped controls, 14-character listing copy, a game-specific icon and a 30-second HD video from the final ZIP. Requires `esbuild`. |
@@ -72,6 +73,7 @@ casual colors and tactile surfaces unless the theme or explicit art direction ca
 │   ├── paean-tts/
 │   ├── paean-sdk/
 │   ├── paean-publish/
+│   ├── paean-edit/
 │   ├── paean-wishes/
 │   ├── paean-sessions/
 │   ├── paean-work-score/
@@ -326,6 +328,21 @@ Square publish results return `url` and `shareUrl` as `https://www.8x.gg/apps/{h
 Use this canonical link when sharing the work. `playUrl` preserves the runtime address;
 `shellUrl` is an optional diagnostic address. Hosting-only projects retain their actual
 Clide URL because they have no Square listing. Dry-runs do not produce a published link.
+
+### Continue editing your own Square work
+
+In agent chat, use `/paean-edit <Square link> Increase the menu text size`. The skill
+checks ownership and pulls the work's files for local editing. You can also start with its
+Square hash. The edit keeps the work's existing workspace and remix lineage.
+
+When ready to publish, run the publisher from the checked-out project directory.
+Set `PUBLISH_SKILL_DIR` to your `paean-publish` skill directory and `SQUARE_HASH` to the
+original listing's Square hash.
+
+```bash
+node "$PUBLISH_SKILL_DIR/scripts/publish.mjs" --dry-run --update "$SQUARE_HASH"
+node "$PUBLISH_SKILL_DIR/scripts/publish.mjs" --yes --update "$SQUARE_HASH"
+```
 
 ### Submit a creation record independently
 

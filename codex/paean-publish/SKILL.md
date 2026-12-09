@@ -21,6 +21,7 @@ built in-process by `scripts/zip.mjs`, so it runs the same on macOS, Linux and W
 |---|---|---|
 | Host/deploy on Clide, keep it out of the gallery | `--hosting-only` | Direct static hosting only; no workspace and no Apps Square row |
 | Publish/deploy/share a work without special overrides | default | Server-assigned random handle, public Square listing, Clide site, private JSONL backup and current-release linking |
+| Release edits to an owned Square work checked out with `/paean-edit` | `--update <Square hash>` | Publish the next version to the existing workspace, listing and play URL |
 | Tip a published work, including your own; boost a work | [Tip and Boost guide](references/tip-boost.md) | A separate, user-authorized payment against an existing Square app; no upload |
 
 For tip/boost requests, go directly to the linked guide. Resolve the existing work and use the
@@ -52,10 +53,11 @@ the helper checks `$ZERO_CONFIG_DIR/credentials.json`, `~/.paean/credentials.jso
 
 ### Prepare release copy before dry-run
 
+For a code-only `--update` release, keep the creator’s existing listing copy and language. The guidance below applies when writing new copy or when the creator asks to revise it.
+
 Use **English by default** for the published title, summary/description, tags, and the work's
 README. Use another language only when the user explicitly requests it; the conversation,
 source project's language, runtime locale, and target platform are not language overrides.
-This applies to new releases, updates, and remixes.
 
 Read [the release-copy standard](references/release-copy.md) before writing or reviewing these
 fields. Descriptions and README copy must convey gameplay, play style, art style, theme,
@@ -112,6 +114,15 @@ Use `paean-sessions` for standalone submission, verification or repair.
 
 Run from the project root. Select the final mode during dry-run so the report describes the
 same destination that will be used for the real publish.
+
+When a creator starts with a link to their own published work, use `/paean-edit` to
+check out its files. After editing, run the preview and the authorized release from
+that directory with `SQUARE_HASH` set to the original listing's Square hash.
+
+```bash
+node "$SKILL_DIR/scripts/publish.mjs" --dry-run --update "$SQUARE_HASH"
+node "$SKILL_DIR/scripts/publish.mjs" --yes --update "$SQUARE_HASH"
+```
 
 Here "project root" means the directory containing the intended `clide.json`
 and, when present, `.clide/publish.json`, not necessarily the Git root. `--dir` chooses uploaded
