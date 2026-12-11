@@ -7,17 +7,11 @@ Portable agent skills for **building**, **publishing**, and **remixing** games o
 
 Write skill descriptions, instructions, rubrics and reference guides in English. Preserve exact localized UI labels, test inputs and dialogue samples when their wording matters.
 
-For Xiaohongshu creators, the dedicated **[Red Skill edition](redskill/README.md)** combines
-an English-language creation guide with the existing conversion, recording, SDK, publishing and remix
-workflows in one installable package. It produces an offline mini-tool by default and adds an
-8x platform version when requested. Build it with `node scripts/build-redskill.mjs`; upload the
-generated skill ZIP to **Red Skill**, and generated *work* ZIPs to **Mini-tools**.
-
 | Skill | What it does |
 |-------|--------------|
 | **paean-skills-update** | Update this repository and reinstall Paean skills for Zero CLI, Claude Code, Codex, Gemini CLI, Cursor, Antigravity, or DeepSeek Harness. |
 | **[paean-cloud-computer](claude-code/paean-cloud-computer/SKILL.md)** | Give your Personal Agent a creative cloud computer: manage personal environments, delegate durable cloud tasks, retrieve private results, and open Harness for human observation. Portable CLI and remote MCP guide included. |
-| **[paean-zero-setup](claude-code/paean-zero-setup/SKILL.md)** | Manage Paean accounts with Paean CLI, query credits and quotas, renew sessions, and configure the optional Zero coding host or 8x.gg MCP client. |
+| **[paean-setup](claude-code/paean-setup/SKILL.md)** | Sign in and switch accounts with Paean CLI, check credits and quotas, renew sessions, and optionally connect an agent to the 8x.gg MCP server. |
 | **paean-game-create** | Create or substantially upgrade a commercially polished, mobile-first Paean web game. Defines the production standard for art, gameplay, attract-mode previews, responsive UI, pure-JS architecture, compact assets, and Playwright release validation. |
 | **[paean-pixel-game-create](claude-code/paean-pixel-game-create/SKILL.md)** | Create a pixel-art game or refine its sprites. Use frame animation for poses and optional pure-Canvas sprite stacking for rotating props. Full games use the shared Paean production and validation workflow. |
 | **[paean-3d-create](claude-code/paean-3d-create/SKILL.md)** | Create editable 3D objects, scenes and game assets with pinned 3DCodeVerse build, geometry-check and render instruments. Loads only the selected language; optional Python, Node/Chrome or Blender setup stays outside the host application. |
@@ -65,7 +59,7 @@ casual colors and tactile surfaces unless the theme or explicit art direction ca
 8x-skills/
 ├── claude-code/                    # canonical skill content
 │   ├── paean-skills-update/
-│   ├── paean-zero-setup/
+│   ├── paean-setup/
 │   ├── paean-cloud-computer/
 │   ├── paean-game-create/
 │   ├── paean-pixel-game-create/
@@ -144,19 +138,18 @@ in-process by their bundled `scripts/zip.mjs`.
 
 ## Credentials
 
-Use **Paean CLI 0.2.0 or later** on macOS, Linux or Windows. Start with an existing
-Paean, Zero or Harness session if one appears in `paean list`.
+Use **Paean CLI 0.2.0 or later** on macOS, Linux or Windows. After installation, check for an existing login.
 
 ```sh
-npm install -g "@paean-ai/paean-cli@>=0.2.0"
+npm install -g @paean-ai/paean-cli
 paean list
 ```
 
-Use `paean name <id> work` to name a discovered session, or `paean login work` to add a
-new browser login. `paean use work` selects it for compatible local tools and `paean status`
-shows active file-based logins. For credits, rolling usage windows and subscriptions,
+For a first login, run `paean login work` to sign in through the browser and activate the account.
+For an existing session, run `paean use <id>`, or name it with `paean name <id> work` and
+switch with `paean use work`. Verify the selection with `paean status`. For credits, rolling usage windows and subscriptions,
 run `paean overview --account work`. `paean refresh --due` renews near-expiry sessions.
-See [account setup](claude-code/paean-zero-setup/SKILL.md) for individual queries and scheduled renewal.
+See [account setup](claude-code/paean-setup/SKILL.md) for individual queries and scheduled renewal.
 
 For CI, inject `PAEAN_AUTH_TOKEN` through the job's secret environment. Publish/remix also
 support `PAEAN_API_KEY` and read `PAEAN_CREDENTIALS_FILE`, `$ZERO_CONFIG_DIR/credentials.json`,
@@ -189,6 +182,8 @@ changed existing files under the destination's parent `.8x-skills-backups/`, pre
 skills and extra local metadata, and refuses symlinks inside a skill destination. Review a backup
 before restoring custom edits; `--check` compares repository-owned files, not extra local files.
 Both `--check` and `--dry-run` write nothing; `--check` exits 1 when an update is needed.
+On upgrade, the installer moves the previous setup skill directory, including local additions,
+into the backup after installing `paean-setup`. Preview and check results list it under `retiredSkills`.
 Installation neither logs in nor copies account credentials or changes model/proxy settings.
 
 ### Client directories
@@ -263,7 +258,7 @@ Cursor's global skills stay local until explicitly synced for Cloud Agents. For 
 use project skills committed to that project's repository or your chosen Cursor sync setup.
 Installing this repository's skills does not configure that sync or transfer credentials.
 
-For 8x.gg discovery, the [Gemini/Cursor MCP guide](claude-code/paean-zero-setup/references/gemini-cursor-mcp.md)
+For 8x.gg discovery, the [Gemini/Cursor MCP guide](claude-code/paean-setup/references/gemini-cursor-mcp.md)
 includes JSON templates for Gemini `settings.json` and Cursor `mcp.json`, using each client's
 own environment-variable syntax. MCP registration is separate from installing skills; preserve
 existing settings and use your Paean login. Node and optional workflow dependencies must be
@@ -272,7 +267,7 @@ available in the environment where the agent actually runs.
 ## Speech during creation
 
 Say “use Paean TTS for this game's tutorial”, “add Mandarin narration to the demo video”, or `paean tts`.
-Create, Remix, Record Demo, and the Red Skill edition route fixed speech assets to
+Create, Remix, and Record Demo route fixed speech assets to
 [paean-tts](claude-code/paean-tts/SKILL.md). Dynamic in-app read-aloud uses
 [paean-sdk's AI guide](claude-code/paean-sdk/reference/design-ai.md#speech-with-paean-tts)
 and the player's host session. No upstream DashScope key is required: the local helper authenticates
@@ -419,7 +414,7 @@ node <skill-dir>/scripts/remix.mjs --yes h1=gameplay h2=art h3=theme --dir my-re
 `get_app` / `get_remix_lineage` / `get_app_growth` say whether it is worth remixing;
 `list_app_files` / `read_app_file` let the agent read source without cloning anything; and
 `search_wishes` / `get_wish` let creators pull and inspect live community wishes.
-The scripts are the delivery half (full assets, local scaffold, publish). `paean-zero-setup`
+The scripts are the delivery half (full assets, local scaffold, publish). `paean-setup`
 documents host registration, including Gemini/Cursor templates that resolve a secret from
 the client environment. The Paean Mac app registers the server automatically as `8xgg`.
 

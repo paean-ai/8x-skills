@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Install only repository-owned skill files; preserve unrelated local skills and metadata.
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,6 +17,7 @@ export const TARGETS = {
   'deepseek-harness': { source: 'claude-code', directory: '.dsh/skills' },
 }
 const SOURCE_DIRECTORIES = [...new Set(Object.values(TARGETS).map(target => target.source))]
+const OLD_SETUP = 'paean-zero-setup'
 
 export function resolveTarget(target, { home = homedir(), env = process.env, dest } = {}) {
   const config = TARGETS[target]
@@ -78,7 +79,7 @@ export function installSkills({ targets, repoRoot = ROOT, home = homedir(), env 
   const plans = targets.map(target => {
     const plan = resolveTarget(target, { home, env, dest })
     plan.destination = physical(plan.destination)
-    if (within(plan.destination, repo) || [...SOURCE_DIRECTORIES, 'scripts', 'tests', 'redskill'].some(dir => within(path.join(repo, dir), plan.destination))) {
+    if (within(plan.destination, repo) || [...SOURCE_DIRECTORIES, 'scripts', 'tests'].some(dir => within(path.join(repo, dir), plan.destination))) {
       throw new Error('Installation destination overlaps repository sources')
     }
     const sourceRoot = path.join(repo, plan.source)
@@ -93,6 +94,12 @@ export function installSkills({ targets, repoRoot = ROOT, home = homedir(), env 
     plan.skills = skills.length
     plan.files = files.length
     plan.changes = []
+    plan.retiredSkills = []
+    if (skills.includes('paean-setup') && stat(path.join(plan.destination, OLD_SETUP))) {
+      const relative = path.join(OLD_SETUP, 'SKILL.md')
+      inspectDestination(plan.destination, relative)
+      if (stat(path.join(plan.destination, relative))) plan.retiredSkills.push(OLD_SETUP)
+    }
     for (const source of files) {
       const relative = path.relative(sourceRoot, source)
       inspectDestination(plan.destination, relative)
@@ -106,7 +113,7 @@ export function installSkills({ targets, repoRoot = ROOT, home = homedir(), env 
     let backup = null
     if (!dryRun && !check) {
       const prior = plan.changes.filter(file => file.exists)
-      if (prior.length) {
+      if (prior.length || plan.retiredSkills.length) {
         const backupRoot = path.join(path.dirname(plan.destination), '.8x-skills-backups')
         if (stat(backupRoot)?.isSymbolicLink()) throw new Error(`Refusing backup symlink: ${backupRoot}`)
         mkdirSync(backupRoot, { recursive: true, mode: 0o700 })
@@ -121,9 +128,14 @@ export function installSkills({ targets, repoRoot = ROOT, home = homedir(), env 
         mkdirSync(path.dirname(file.destination), { recursive: true })
         copyFileSync(file.source, file.destination)
       }
+      // Keep local additions with the old entry, outside the client's discovery root.
+      for (const skill of plan.retiredSkills) {
+        renameSync(path.join(plan.destination, skill), path.join(backup, skill))
+      }
     }
     return { target: plan.target, source: plan.source, destination: plan.destination, skills: plan.skills,
-      files: plan.files, changedFiles: plan.changes.length, backup, mode: check ? 'check' : dryRun ? 'dry-run' : 'install' }
+      files: plan.files, changedFiles: plan.changes.length, retiredSkills: plan.retiredSkills,
+      backup, mode: check ? 'check' : dryRun ? 'dry-run' : 'install' }
   })
 }
 
@@ -149,7 +161,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       }
       const results = installSkills(options)
       console.log(JSON.stringify(results, null, 2))
-      if (options.check && results.some(result => result.changedFiles)) process.exitCode = 1
+      if (options.check && results.some(result => result.changedFiles || result.retiredSkills.length)) process.exitCode = 1
     }
   } catch (error) {
     console.error(error.message)

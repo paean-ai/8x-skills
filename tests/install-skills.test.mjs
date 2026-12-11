@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -80,6 +81,36 @@ test('updates back up overwritten files and preserve custom metadata and unrelat
   assert.equal(readFileSync(metadata, 'utf8'), 'custom metadata')
   assert.equal(readFileSync(other, 'utf8'), 'unrelated skill')
   assert.equal(installSkills({ ...opts, check: true })[0].changedFiles, 0)
+})
+
+test('an upgrade archives the old setup with local additions even if the replacement is already current', t => {
+  const opts = fixture(t)
+  const source = path.join(opts.repoRoot, 'gemini/paean-setup')
+  mkdirSync(source)
+  writeFileSync(path.join(source, 'SKILL.md'), '---\nname: paean-setup\n---\n')
+  const [{ destination }] = installSkills(opts)
+  const old = path.join(destination, 'paean-zero-setup')
+  mkdirSync(old)
+  writeFileSync(path.join(old, 'SKILL.md'), 'previous setup')
+  writeFileSync(path.join(old, 'notes.md'), 'local notes')
+
+  const [preview] = installSkills({ ...opts, dryRun: true })
+  assert.deepEqual(preview.retiredSkills, ['paean-zero-setup'])
+  assert.equal(preview.changedFiles, 0)
+  const cli = path.join(opts.repoRoot, 'scripts/install-skills.mjs')
+  mkdirSync(path.dirname(cli))
+  copyFileSync(new URL('../scripts/install-skills.mjs', import.meta.url), cli)
+  const check = () => spawnSync(process.execPath, [realpathSync(cli), '--target', 'gemini', '--dest', destination, '--check']).status
+  assert.equal(check(), 1)
+  assert.equal(existsSync(path.join(path.dirname(destination), '.8x-skills-backups')), false)
+
+  const [result] = installSkills(opts)
+  assert.equal(existsSync(old), false)
+  assert.equal(readFileSync(path.join(result.backup, 'paean-zero-setup/notes.md'), 'utf8'), 'local notes')
+  assert.equal(readFileSync(path.join(result.backup, 'paean-zero-setup/SKILL.md'), 'utf8'), 'previous setup')
+  assert.deepEqual(readFileSync(path.join(destination, 'paean-setup/SKILL.md')), readFileSync(path.join(source, 'SKILL.md')))
+  assert.equal(check(), 0)
+  assert.equal(installSkills(opts)[0].backup, null)
 })
 
 test('destination symlinks fail preflight before any selected target is updated', t => {
