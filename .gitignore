@@ -30,5 +30,5 @@ credentials.json
 .remix-sources/
 /clide.json
 
-# Reproducible skill release bundles
+# Local build output and previews
 /dist/

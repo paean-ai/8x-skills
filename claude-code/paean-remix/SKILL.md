@@ -60,8 +60,7 @@ The helper accepts `PAEAN_AUTH_TOKEN` or `PAEAN_API_KEY` for automation. Set
 
 ## Two tools, one flow: the 8x.gg MCP server and this script
 
-The `8xgg` MCP server (`https://api.paean.ai/8x/mcp`, registered by **paean-zero-setup** via
-`claude mcp add`) and `scripts/remix.mjs` are complementary. Use both, in this order:
+The `8xgg` MCP server (`https://api.paean.ai/8x/mcp`, configured in your agent as described in **paean-setup**) and `scripts/remix.mjs` are complementary. Use both, in this order:
 
 | Step | Use | Creator credit |
 |---|---|---|

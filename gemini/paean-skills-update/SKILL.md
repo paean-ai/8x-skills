@@ -63,7 +63,9 @@ node scripts/install-skills.mjs --target claude-code,zero,gemini,cursor,antigrav
 Choose only requested clients; these commands also work in PowerShell. `--dry-run` and `--check`
 write nothing. `--check` exits 1 for differing/missing repository files; additional local files
 are preserved and are not part of that comparison. Backups live in `.8x-skills-backups/` beside
-the destination skills directory. Do not copy credentials or change the model, proxy, or VPN.
+the destination skills directory. An upgrade to `paean-setup` also moves the retired setup
+directory into that backup. A pending retirement appears in `retiredSkills` and makes
+`--check` exit 1. Do not copy credentials or change the model, proxy, or VPN.
 
 | Target | Global default | Project root / compatibility |
 |---|---|---|
@@ -115,8 +117,8 @@ have not appeared). Do not start a paid model or synthesis request merely to ver
 Cursor global skills stay local unless the user configures Cloud Agent sync. For remote work,
 use project skills checked into the intended repository or the user's existing sync setup;
 do not claim that a local install has updated a remote agent. Skill installation does not
-register MCP servers; Gemini/Cursor discovery setup lives in `paean-zero-setup`'s
-[client MCP guide](../paean-zero-setup/references/gemini-cursor-mcp.md).
+register MCP servers; Gemini/Cursor discovery setup lives in `paean-setup`'s
+[client MCP guide](../paean-setup/references/gemini-cursor-mcp.md).
 
 Report the repository commit, modified files, actual destination paths, backup locations, and
 whether verification covered only files or also live client discovery.

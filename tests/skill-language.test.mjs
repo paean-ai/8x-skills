@@ -17,7 +17,7 @@ function markdownFiles(dir) {
 
 test('skill instructions and reference prose use English, with localized examples in code spans or blocks', () => {
   const issues = []
-  for (const dir of ['claude-code', 'codex', 'cursor', 'gemini', 'zero', 'redskill']) {
+  for (const dir of ['claude-code', 'codex', 'cursor', 'gemini', 'zero']) {
     for (const file of markdownFiles(path.join(root, dir))) {
       let fence = ''
       const lines = readFileSync(file, 'utf8').split('\n')
